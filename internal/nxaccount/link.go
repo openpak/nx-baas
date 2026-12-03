@@ -587,27 +587,26 @@ func (s *Service) finishLink(p *pendingLink) string {
 // this service must render on a console browser with no network access to the website, and a
 // linked stylesheet would be one more thing to fail at exactly the wrong moment.
 
-const LogoDataURI = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiBmaWxsPSJub25lIj4gPGRlZnM+IDxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjUxMiIgeTI9IjUxMiIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPiA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjNjM2NmYxIi8+IDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzQzMzhjYSIvPiA8L2xpbmVhckdyYWRpZW50PiA8L2RlZnM+IDxjaXJjbGUgY3g9IjI1NiIgY3k9IjI1NiIgcj0iMjU2IiBmaWxsPSJ1cmwoI2JnKSIvPiA8Y2lyY2xlIGN4PSIyNTYiIGN5PSIyNTYiIHI9IjE4MCIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyMCIgZmlsbD0ibm9uZSIgb3BhY2l0eT0iMC45Ii8+IDxwYXRoIGQ9Ik0xNjAgMjU2YzAtNTMgNDMtOTYgOTYtOTZzOTYgNDMgOTYgOTYtNDMgOTYtOTYgOTYiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMjAiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgZmlsbD0ibm9uZSIgb3BhY2l0eT0iMC45Ii8+IDxjaXJjbGUgY3g9IjI1NiIgY3k9IjI1NiIgcj0iMjgiIGZpbGw9IndoaXRlIiBvcGFjaXR5PSIwLjk1Ii8+IDwvc3ZnPg=="
+const LogoDataURI = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiBmaWxsPSJub25lIj4gPGRlZnM+IDxsaW5lYXJHcmFkaWVudCBpZD0ib3AtYmciIHgxPSI2OCIgeTE9IjQ0IiB4Mj0iNDQ0IiB5Mj0iNDY4IiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+IDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiMyNTYzZWIiLz4gPHN0b3Agb2Zmc2V0PSI1NSUiIHN0b3AtY29sb3I9IiMxZDRlZDgiLz4gPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjMGYyOTY0Ii8+IDwvbGluZWFyR3JhZGllbnQ+IDxsaW5lYXJHcmFkaWVudCBpZD0ib3Atc2lnIiB4MT0iMjUwIiB5MT0iMTIwIiB4Mj0iMzgwIiB5Mj0iMjcwIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+IDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiM3ZWYyZmYiLz4gPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjMDZiNmQ0Ii8+IDwvbGluZWFyR3JhZGllbnQ+IDxsaW5lYXJHcmFkaWVudCBpZD0ib3AtcmltIiB4MT0iNjgiIHkxPSI0NCIgeDI9IjQ0NCIgeTI9IjQ2OCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPiA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjZmZmZmZmIiBzdG9wLW9wYWNpdHk9IjAuMzQiLz4gPHN0b3Agb2Zmc2V0PSI1MCUiIHN0b3AtY29sb3I9IiNmZmZmZmYiIHN0b3Atb3BhY2l0eT0iMC4wNiIvPiA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMwMDAwMDAiIHN0b3Atb3BhY2l0eT0iMC4yNCIvPiA8L2xpbmVhckdyYWRpZW50PiA8L2RlZnM+IDxwYXRoIGQ9Ik0xMTYgNDQgSDMyMiBDMzM2IDQ0IDM0OSA1MCAzNTkgNjAgTDQyOCAxMjkgQzQzOCAxMzkgNDQ0IDE1MiA0NDQgMTY2IFY0MjAgQzQ0NCA0NDYuNSA0MjIuNSA0NjggMzk2IDQ2OCBIMTE2IEM4OS41IDQ2OCA2OCA0NDYuNSA2OCA0MjAgVjkyIEM2OCA2NS41IDg5LjUgNDQgMTE2IDQ0IFoiIGZpbGw9InVybCgjb3AtYmcpIi8+IDxwYXRoIGQ9Ik0xMTYgNTAgSDMyMiBDMzM0IDUwIDM0NiA1NSAzNTUgNjQgTDQyNCAxMzMgQzQzMyAxNDIgNDM4IDE1NCA0MzggMTY2IFY0MjAgQzQzOCA0NDMuMiA0MTkuMiA0NjIgMzk2IDQ2MiBIMTE2IEM5Mi44IDQ2MiA3NCA0NDMuMiA3NCA0MjAgVjkyIEM3NCA2OC44IDkyLjggNTAgMTE2IDUwIFoiIHN0cm9rZT0idXJsKCNvcC1yaW0pIiBzdHJva2Utd2lkdGg9IjYiLz4gPHJlY3QgeD0iMTc2IiB5PSI0MjQiIHdpZHRoPSIxNjAiIGhlaWdodD0iMTQiIHJ4PSI3IiBmaWxsPSIjZmZmZmZmIiBmaWxsLW9wYWNpdHk9IjAuMjIiLz4gPHBhdGggZD0iTTMzNi42IDI4NCBBOTIgOTIgMCAxIDEgMjMwIDE3Ny40IiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iMzgiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPiA8Y2lyY2xlIGN4PSIyNDYiIGN5PSIyNjgiIHI9IjMyIiBmaWxsPSIjZmZmZmZmIi8+IDxwYXRoIGQ9Ik0yODMuNCAxODMuOSBBOTIgOTIgMCAwIDEgMzMwLjEgMjMwLjYiIHN0cm9rZT0idXJsKCNvcC1zaWcpIiBzdHJva2Utd2lkdGg9IjM2IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4gPHBhdGggZD0iTTMwNC44IDE0Mi44IEExMzggMTM4IDAgMCAxIDM3MS4yIDIwOS4yIiBzdHJva2U9InVybCgjb3Atc2lnKSIgc3Ryb2tlLXdpZHRoPSIyOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+IDwvc3ZnPg=="
 
 const pageCSS = `
-/* The site's tokens (website/web/src/input.css, 2026-10 "console HOME menu" redesign), so the
-   page a console sends you to looks like the place it sends you to: a cool grey shell, white
-   tiles, slate ink, indigo for links and primary actions, and a cyan selection cursor that
-   appears only on hover, focus and the selected thing. Flat colours, no gradients. Light and
-   dark follow the reader's system setting: this opens on a phone in daylight as often as on a
-   television at night. Inline on purpose — a console browser may have no route to the website. */
-:root{color-scheme:light dark;--paper:#e9ecf0;--paper-2:#f2f4f7;--raised:#ffffff;--sunk:#dde1e7;--ink:#20262f;--ink-2:#48505c;--muted:#6b7380;--faint:#9aa1ab;
---line:#d9dde3;--line-2:#c3c9d1;--cursor:#0094be;--cursor-2:#39c9ea;
---accent:#4f46e5;--accent-2:#6366f1;--accent-weak:#eceeff;--accent-line:#c5cafb;--on-accent:#fff;
---ok:#138a45;--ok-weak:#e3f5ea;--ok-line:#b2e0c3;--bad:#c42b2b;--bad-weak:#fde9e9;--bad-line:#f2bfbf;
---warn:#a35f00;--warn-weak:#fdf2dc;--warn-line:#efd39c;
---shadow-sm:0 1px 0 rgba(32,38,47,.06);--shadow:0 1px 0 rgba(32,38,47,.06),0 6px 16px -10px rgba(32,38,47,.25);--r:14px}
-@media (prefers-color-scheme:dark){:root{--paper:#24272d;--paper-2:#2b2f36;--raised:#31353d;--sunk:#1d2025;--ink:#eef1f5;--ink-2:#c4c9d1;--muted:#949ba6;--faint:#6c737e;
---line:#3b4048;--line-2:#4a505a;--cursor:#3ad7f2;--cursor-2:#a2efff;
---accent:#9198ff;--accent-2:#a5abff;--accent-weak:#2e3156;--accent-line:#4a4f8c;--on-accent:#15172e;
---ok:#4fd486;--ok-weak:#1f3a2b;--ok-line:#2f5c42;--bad:#ff7676;--bad-weak:#432528;--bad-line:#6e3439;
---warn:#f6bd4f;--warn-weak:#3f3320;--warn-line:#6a5328;
---shadow-sm:0 1px 0 rgba(0,0,0,.25);--shadow:0 1px 0 rgba(0,0,0,.25),0 8px 18px -10px rgba(0,0,0,.6)}}
+/* The site's tokens (website/web/src/input.css, Cobalt & Aqua refresh), so the
+   page a console sends you to looks like the place it sends you to: a crisp titanium shell, white
+   tiles, deep slate ink, cobalt for links and primary actions, and an aqua selection cursor that
+   appears only on hover, focus and the selected thing. Light and dark follow the reader's system
+   setting: this opens on a phone in daylight as often as on a television at night. */
+:root{color-scheme:light dark;--paper:#f1f4f8;--paper-2:#e7ecf3;--raised:#ffffff;--sunk:#dde4ee;--ink:#0f172a;--ink-2:#334155;--muted:#5b697d;--faint:#8c99ad;
+--line:#dce3ed;--line-2:#c2ccdb;--cursor:#0891b2;--cursor-2:#22d3ee;
+--accent:#1d4ed8;--accent-2:#2563eb;--accent-weak:#e8f0fe;--accent-line:#bfd4fc;--on-accent:#fff;
+--ok:#0d8a4b;--ok-weak:#e3f7ec;--ok-line:#a7e3c3;--bad:#dc2626;--bad-weak:#feecec;--bad-line:#f7bcbc;
+--warn:#b45309;--warn-weak:#fef5e1;--warn-line:#f5d694;
+--shadow-sm:0 1px 2px rgba(15,23,42,.05);--shadow:0 1px 2px rgba(15,23,42,.05),0 8px 20px -10px rgba(15,23,42,.18);--r:14px}
+@media (prefers-color-scheme:dark){:root{--paper:#0f141d;--paper-2:#151c28;--raised:#1a2232;--sunk:#0a0e15;--ink:#f1f5f9;--ink-2:#cbd5e1;--muted:#8b9bb2;--faint:#5f6f86;
+--line:#243044;--line-2:#33435d;--cursor:#22d3ee;--cursor-2:#7ef2ff;
+--accent:#60a5fa;--accent-2:#93c5fd;--accent-weak:#142544;--accent-line:#25467d;--on-accent:#081226;
+--ok:#34d399;--ok-weak:#0f2c23;--ok-line:#1d5744;--bad:#fb7185;--bad-weak:#331620;--bad-line:#6b2638;
+--warn:#fbbf24;--warn-weak:#33260f;--warn-line:#694c1a;
+--shadow-sm:0 1px 2px rgba(0,0,0,.35);--shadow:0 2px 4px rgba(0,0,0,.32),0 10px 24px -10px rgba(0,0,0,.65)}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);
 font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
