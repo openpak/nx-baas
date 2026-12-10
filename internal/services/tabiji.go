@@ -9,8 +9,7 @@ import (
 )
 
 // tabiji: firmware 23.0.0's play-history service (api.hac.%.tabiji.srv.nintendo.net), spoken by
-// eupld's pdm.syn thread with the user's NSA id token. Decompiled from 23.0.1 eupld
-// (docs: internal firmware protocol notes §1):
+// eupld's pdm.syn thread with the user's NSA id token:
 //   - POST /console/v1/play_histories uploads up to 8 play sessions. The reply must carry all four
 //     backpressure values, or the upload fails (2178-1681), stays queued and files an error report
 //     every cycle.
