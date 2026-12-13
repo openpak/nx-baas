@@ -333,6 +333,11 @@ func (s *Service) switchEmulatorLinkToken(w http.ResponseWriter, r *http.Request
 		httpx.APIErr(w, http.StatusBadGateway, "identity unavailable")
 		return
 	}
+	if err := b.EnsureActiveLink(r.Context(), accountID); err != nil {
+		identity.LogErr("emulator link reactivate", err)
+		httpx.APIErr(w, http.StatusBadGateway, "identity unavailable")
+		return
+	}
 	id, err := s.Acct.Identity(pr.PID)
 	if err != nil {
 		identity.LogErr("emulator link identity", err)

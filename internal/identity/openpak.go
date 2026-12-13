@@ -287,6 +287,60 @@ func (b *OpenpakBackend) Ensure(ctx context.Context, accountID string) (*Project
 	return pr, nil
 }
 
+// EnsureActiveLink checks that an account with an existing Switch projection still
+// has an active core adapter_link, and re-reserves + activates it if it was previously
+// unlinked (revoked). Call only on explicit console/emulator linking paths (e.g. BAAS
+// /1.0.0/federation or emulator link-token), never during passive friend/presence reads.
+func (b *OpenpakBackend) EnsureActiveLink(ctx context.Context, accountID string) error {
+	if accountID == "" || b.Links == nil {
+		return nil
+	}
+	b.Proj.Mu.Lock()
+	pr := b.Proj.ByAccount[accountID]
+	subject := ""
+	if pr != nil {
+		subject = pr.BaasUserID
+	}
+	b.Proj.Mu.Unlock()
+	if subject == "" {
+		_, err := b.Ensure(ctx, accountID)
+		return err
+	}
+	_, err := b.Links.GetActiveLinkByAccount(ctx, &accountv1.GetActiveLinkByAccountRequest{
+		Namespace: b.Namespace, AccountId: accountID,
+	})
+	if err == nil {
+		return nil
+	}
+	if status.Code(err) != codes.NotFound {
+		return fmt.Errorf("link lookup: %w", err)
+	}
+	res, err := b.Links.ReserveLink(ctx, &accountv1.ReserveLinkRequest{
+		AccountId: accountID, Namespace: b.Namespace, SubjectId: subject,
+		IdempotencyKey: "relink:" + subject,
+	})
+	if err != nil {
+		return fmt.Errorf("link reserve: %w", err)
+	}
+	if _, err := b.Links.ActivateLink(ctx, &accountv1.ActivateLinkRequest{
+		LinkId: res.GetLinkId(), IdempotencyKey: "activate:" + res.GetLinkId(),
+	}); err != nil {
+		return fmt.Errorf("link activate: %w", err)
+	}
+	log.Printf("[openpak] re-activated %s link for account %s", b.Namespace, redact.Tag(accountID))
+	return nil
+}
+
+// EnsureActiveLinkByPID resolves pid to its core account and ensures the core
+// adapter_link is active (re-activating a revoked link on explicit console re-link).
+func (b *OpenpakBackend) EnsureActiveLinkByPID(ctx context.Context, pid uint64) error {
+	accountID := b.AccountFor(pid)
+	if accountID == "" {
+		return nil
+	}
+	return b.EnsureActiveLink(ctx, accountID)
+}
+
 // newPID mints an unused Switch-style principal id (18xxxxxxxx range).
 func newPID(p *ProjectionStore) (uint64, error) {
 	for attempts := 0; attempts < 64; attempts++ {

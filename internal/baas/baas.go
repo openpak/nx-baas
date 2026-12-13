@@ -304,7 +304,7 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request, body []byte) {
 		}
 		if p == "/1.0.0/federation" {
 			var err error
-			if u, err = s.link(u, form.Get("idToken")); err != nil {
+			if u, err = s.link(r.Context(), u, form.Get("idToken")); err != nil {
 				if errors.Is(err, identity.ErrAccountLocked) {
 					bans.BaasLocked(w, r, s.Locks.NALockOfToken(form.Get("idToken")))
 					return
@@ -490,7 +490,7 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request, body []byte) {
 		}
 		switch seg[3] {
 		case "link":
-			nu, err := s.link(u, form.Get("idToken"))
+			nu, err := s.link(r.Context(), u, form.Get("idToken"))
 			if err != nil {
 				log.Printf("[nx-baas] link failed: %v", redact.Err(err))
 				httpx.BaasErr(w, r, 400, "invalid_idp_account", "Invalid IdP Account", "IdP account is invalid")
@@ -805,7 +805,7 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request, body []byte) {
 }
 
 // link binds a BAAS user to the OpenPak account behind a Nintendo-Account id_token we issued.
-func (s *Service) link(u *store.User, idTok string) (*store.User, error) {
+func (s *Service) link(ctx context.Context, u *store.User, idTok string) (*store.User, error) {
 	claims, err := token.ParseJWT(idTok, &s.Key.PublicKey)
 	if err != nil {
 		return nil, err
@@ -817,6 +817,11 @@ func (s *Service) link(u *store.User, idTok string) (*store.User, error) {
 	}
 	if lock := s.Locks.PIDLock(pid); lock != "" {
 		return nil, fmt.Errorf("link pid %d: %w (%s)", pid, identity.ErrAccountLocked, lock)
+	}
+	if b, ok := s.Acct.(*identity.OpenpakBackend); ok {
+		if err := b.EnsureActiveLinkByPID(ctx, pid); err != nil {
+			return nil, fmt.Errorf("reactivate core link: %w", err)
+		}
 	}
 	id, err := s.Acct.Identity(pid)
 	if err != nil {
