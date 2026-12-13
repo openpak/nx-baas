@@ -587,23 +587,19 @@ func (s *Service) finishLink(p *pendingLink) string {
 // this service must render on a console browser with no network access to the website, and a
 // linked stylesheet would be one more thing to fail at exactly the wrong moment.
 
-const LogoDataURI = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiBmaWxsPSJub25lIj4gPGRlZnM+IDxsaW5lYXJHcmFkaWVudCBpZD0ib3AtYmciIHgxPSI2OCIgeTE9IjQ0IiB4Mj0iNDQ0IiB5Mj0iNDY4IiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+IDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiMyNTYzZWIiLz4gPHN0b3Agb2Zmc2V0PSI1NSUiIHN0b3AtY29sb3I9IiMxZDRlZDgiLz4gPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjMGYyOTY0Ii8+IDwvbGluZWFyR3JhZGllbnQ+IDxsaW5lYXJHcmFkaWVudCBpZD0ib3Atc2lnIiB4MT0iMjUwIiB5MT0iMTIwIiB4Mj0iMzgwIiB5Mj0iMjcwIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+IDxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiM3ZWYyZmYiLz4gPHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjMDZiNmQ0Ii8+IDwvbGluZWFyR3JhZGllbnQ+IDxsaW5lYXJHcmFkaWVudCBpZD0ib3AtcmltIiB4MT0iNjgiIHkxPSI0NCIgeDI9IjQ0NCIgeTI9IjQ2OCIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPiA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjZmZmZmZmIiBzdG9wLW9wYWNpdHk9IjAuMzQiLz4gPHN0b3Agb2Zmc2V0PSI1MCUiIHN0b3AtY29sb3I9IiNmZmZmZmYiIHN0b3Atb3BhY2l0eT0iMC4wNiIvPiA8c3RvcCBvZmZzZXQ9IjEwMCUiIHN0b3AtY29sb3I9IiMwMDAwMDAiIHN0b3Atb3BhY2l0eT0iMC4yNCIvPiA8L2xpbmVhckdyYWRpZW50PiA8L2RlZnM+IDxwYXRoIGQ9Ik0xMTYgNDQgSDMyMiBDMzM2IDQ0IDM0OSA1MCAzNTkgNjAgTDQyOCAxMjkgQzQzOCAxMzkgNDQ0IDE1MiA0NDQgMTY2IFY0MjAgQzQ0NCA0NDYuNSA0MjIuNSA0NjggMzk2IDQ2OCBIMTE2IEM4OS41IDQ2OCA2OCA0NDYuNSA2OCA0MjAgVjkyIEM2OCA2NS41IDg5LjUgNDQgMTE2IDQ0IFoiIGZpbGw9InVybCgjb3AtYmcpIi8+IDxwYXRoIGQ9Ik0xMTYgNTAgSDMyMiBDMzM0IDUwIDM0NiA1NSAzNTUgNjQgTDQyNCAxMzMgQzQzMyAxNDIgNDM4IDE1NCA0MzggMTY2IFY0MjAgQzQzOCA0NDMuMiA0MTkuMiA0NjIgMzk2IDQ2MiBIMTE2IEM5Mi44IDQ2MiA3NCA0NDMuMiA3NCA0MjAgVjkyIEM3NCA2OC44IDkyLjggNTAgMTE2IDUwIFoiIHN0cm9rZT0idXJsKCNvcC1yaW0pIiBzdHJva2Utd2lkdGg9IjYiLz4gPHJlY3QgeD0iMTc2IiB5PSI0MjQiIHdpZHRoPSIxNjAiIGhlaWdodD0iMTQiIHJ4PSI3IiBmaWxsPSIjZmZmZmZmIiBmaWxsLW9wYWNpdHk9IjAuMjIiLz4gPHBhdGggZD0iTTMzNi42IDI4NCBBOTIgOTIgMCAxIDEgMjMwIDE3Ny40IiBzdHJva2U9IiNmZmZmZmYiIHN0cm9rZS13aWR0aD0iMzgiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPiA8Y2lyY2xlIGN4PSIyNDYiIGN5PSIyNjgiIHI9IjMyIiBmaWxsPSIjZmZmZmZmIi8+IDxwYXRoIGQ9Ik0yODMuNCAxODMuOSBBOTIgOTIgMCAwIDEgMzMwLjEgMjMwLjYiIHN0cm9rZT0idXJsKCNvcC1zaWcpIiBzdHJva2Utd2lkdGg9IjM2IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4gPHBhdGggZD0iTTMwNC44IDE0Mi44IEExMzggMTM4IDAgMCAxIDM3MS4yIDIwOS4yIiBzdHJva2U9InVybCgjb3Atc2lnKSIgc3Ryb2tlLXdpZHRoPSIyOCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+IDwvc3ZnPg=="
+const LogoDataURI = "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMjggMTI4IiBmaWxsPSJub25lIj4KICA8cmVjdCB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgcng9IjMyIiBmaWxsPSIjZjVmN2Y5Ii8+CiAgPGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoMTIgMTIpIHNjYWxlKC44MTI1KSI+CiAgPGcgdHJhbnNmb3JtPSJyb3RhdGUoLTM1IDY0IDY0KSI+PHBhdGggZmlsbD0iIzAwN2Q3OSIgZD0iTTYwIDZINjlDOTIgNiAxMTEgMTkgMTE5IDM5SDkyQzg2IDMyIDc4IDI5IDY4IDI5SDYwQzM5IDI5IDI4IDQxIDI4IDYyVjgySDVWNjJDNSAyOCAyNiA2IDYwIDZaIi8+PHBhdGggZmlsbD0iIzE0MjkzOCIgdHJhbnNmb3JtPSJyb3RhdGUoMTgwIDY0IDY0KSIgZD0iTTYwIDZINjlDOTIgNiAxMTEgMTkgMTE5IDM5SDkyQzg2IDMyIDc4IDI5IDY4IDI5SDYwQzM5IDI5IDI4IDQxIDI4IDYyVjgySDVWNjJDNSAyOCAyNiA2IDYwIDZaIi8+PGNpcmNsZSBjeD0iNDkiIGN5PSI2NCIgcj0iMTAuNSIgZmlsbD0iIzAwN2Q3OSIvPjxjaXJjbGUgY3g9Ijc5IiBjeT0iNjQiIHI9IjEwLjUiIGZpbGw9IiMxNDI5MzgiLz48L2c+CiAgPC9nPgo8L3N2Zz4="
 
 const pageCSS = `
-/* The site's tokens (website/web/src/input.css, Cobalt & Aqua refresh), so the
-   page a console sends you to looks like the place it sends you to: a crisp titanium shell, white
-   tiles, deep slate ink, cobalt for links and primary actions, and an aqua selection cursor that
-   appears only on hover, focus and the selected thing. Light and dark follow the reader's system
-   setting: this opens on a phone in daylight as often as on a television at night. */
-:root{color-scheme:light dark;--paper:#f1f4f8;--paper-2:#e7ecf3;--raised:#ffffff;--sunk:#dde4ee;--ink:#0f172a;--ink-2:#334155;--muted:#5b697d;--faint:#8c99ad;
---line:#dce3ed;--line-2:#c2ccdb;--cursor:#0891b2;--cursor-2:#22d3ee;
---accent:#1d4ed8;--accent-2:#2563eb;--accent-weak:#e8f0fe;--accent-line:#bfd4fc;--on-accent:#fff;
+/* Relay tokens shared with the website, inlined for offline console browsers. */
+:root{color-scheme:light dark;--paper:#f5f7f9;--paper-2:#e7ecf3;--raised:#ffffff;--sunk:#dde4ee;--ink:#142938;--ink-2:#334155;--muted:#506374;--faint:#8c99ad;
+--line:#dce3ed;--line-2:#c2ccdb;--cursor:#007d79;--cursor-2:#53d3c4;
+--accent:#006e6a;--accent-2:#007d79;--accent-weak:#e0f5f1;--accent-line:#a6dcd5;--on-accent:#fff;
 --ok:#0d8a4b;--ok-weak:#e3f7ec;--ok-line:#a7e3c3;--bad:#dc2626;--bad-weak:#feecec;--bad-line:#f7bcbc;
 --warn:#b45309;--warn-weak:#fef5e1;--warn-line:#f5d694;
 --shadow-sm:0 1px 2px rgba(15,23,42,.05);--shadow:0 1px 2px rgba(15,23,42,.05),0 8px 20px -10px rgba(15,23,42,.18);--r:14px}
-@media (prefers-color-scheme:dark){:root{--paper:#0f141d;--paper-2:#151c28;--raised:#1a2232;--sunk:#0a0e15;--ink:#f1f5f9;--ink-2:#cbd5e1;--muted:#8b9bb2;--faint:#5f6f86;
---line:#243044;--line-2:#33435d;--cursor:#22d3ee;--cursor-2:#7ef2ff;
---accent:#60a5fa;--accent-2:#93c5fd;--accent-weak:#142544;--accent-line:#25467d;--on-accent:#081226;
+@media (prefers-color-scheme:dark){:root{--paper:#0b1c29;--paper-2:#151c28;--raised:#142938;--sunk:#0a0e15;--ink:#f1f5f9;--ink-2:#cbd5e1;--muted:#8b9bb2;--faint:#5f6f86;
+--line:#243044;--line-2:#33435d;--cursor:#53d3c4;--cursor-2:#92ebdc;
+--accent:#53d3c4;--accent-2:#92ebdc;--accent-weak:#103635;--accent-line:#24635f;--on-accent:#0b1c29;
 --ok:#34d399;--ok-weak:#0f2c23;--ok-line:#1d5744;--bad:#fb7185;--bad-weak:#331620;--bad-line:#6b2638;
 --warn:#fbbf24;--warn-weak:#33260f;--warn-line:#694c1a;
 --shadow-sm:0 1px 2px rgba(0,0,0,.35);--shadow:0 2px 4px rgba(0,0,0,.32),0 10px 24px -10px rgba(0,0,0,.65)}}
@@ -616,7 +612,8 @@ h1{font-size:clamp(1.5rem,5vw,1.8rem);line-height:1.2;letter-spacing:-0.02em;mar
 p{color:var(--muted);margin:0 0 20px}
 strong{color:var(--ink)}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;margin-bottom:24px;color:var(--ink)}
-.brand img{width:28px;height:28px}
+.brand img{width:36px;height:36px}
+.brand{font-size:1.3rem;letter-spacing:-.04em;font-weight:800}
 .card{--ring-gap:var(--raised);background:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:20px;margin-bottom:16px;box-shadow:var(--shadow-sm)}
 /* The code is the whole point of the screen it appears on: as large as it can
    be without wrapping on a narrow phone. */
@@ -707,7 +704,7 @@ func pageHeadFor(title, class string) string {
 	}
 	return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">` +
 		`<meta name="viewport" content="width=device-width,initial-scale=1"><title>` + title + ` · OpenPak</title>` +
-		`<style>` + pageCSS + `</style></head>` + body + `<main>` +
+		`<link rel="icon" href="` + LogoDataURI + `" type="image/svg+xml"><style>` + pageCSS + `</style></head>` + body + `<main>` +
 		`<div class="brand"><img src="` + LogoDataURI + `" alt=""> OpenPak</div>`
 }
 

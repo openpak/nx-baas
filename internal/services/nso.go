@@ -200,19 +200,16 @@ var lhubPage = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">` +
 	`<script>` + shopBridgeJS + footerJS + lhubJS + `</script></body></html>`
 
 const lhubCSS = `
-/* The website's design tokens (website/web/src/input.css, 2026-10 "console HOME menu" redesign) on
-   the lhub page: cool grey shell, white tiles, slate ink, indigo for primary, a cyan selection
-   cursor on hover, focus and the selected page dot. Flat colours, no gradients or glow; light and
-   dark follow the reader's system setting. Units are vh: the console leaves ~650 of 720. */
-:root{color-scheme:light dark;--paper:#f1f4f8;--paper-2:#e7ecf3;--raised:#ffffff;--sunk:#dde4ee;--ink:#0f172a;--ink-2:#334155;--muted:#5b697d;--faint:#8c99ad;
---line:#dce3ed;--line-2:#c2ccdb;--cursor:#0891b2;--cursor-2:#22d3ee;
---accent:#1d4ed8;--accent-2:#2563eb;--accent-weak:#e8f0fe;--accent-line:#bfd4fc;--on-accent:#fff;
+/* Relay tokens shared with the website. Viewport units adapt to the console browser. */
+:root{color-scheme:light dark;--paper:#f5f7f9;--paper-2:#e7ecf3;--raised:#ffffff;--sunk:#dde4ee;--ink:#142938;--ink-2:#334155;--muted:#506374;--faint:#8c99ad;
+--line:#dce3ed;--line-2:#c2ccdb;--cursor:#007d79;--cursor-2:#53d3c4;
+--accent:#006e6a;--accent-2:#007d79;--accent-weak:#e0f5f1;--accent-line:#a6dcd5;--on-accent:#fff;
 --ok:#0d8a4b;--ok-weak:#e3f7ec;--ok-line:#a7e3c3;--bad:#dc2626;--bad-weak:#feecec;--bad-line:#f7bcbc;
 --warn:#b45309;--warn-weak:#fef5e1;--warn-line:#f5d694;
 --shadow-sm:0 1px 2px rgba(15,23,42,.05);--shadow:0 1px 2px rgba(15,23,42,.05),0 8px 20px -10px rgba(15,23,42,.18)}
-@media (prefers-color-scheme:dark){:root{--paper:#0f141d;--paper-2:#151c28;--raised:#1a2232;--sunk:#0a0e15;--ink:#f1f5f9;--ink-2:#cbd5e1;--muted:#8b9bb2;--faint:#5f6f86;
---line:#243044;--line-2:#33435d;--cursor:#22d3ee;--cursor-2:#7ef2ff;
---accent:#60a5fa;--accent-2:#93c5fd;--accent-weak:#142544;--accent-line:#25467d;--on-accent:#081226;
+@media (prefers-color-scheme:dark){:root{--paper:#0b1c29;--paper-2:#151c28;--raised:#142938;--sunk:#0a0e15;--ink:#f1f5f9;--ink-2:#cbd5e1;--muted:#8b9bb2;--faint:#5f6f86;
+--line:#243044;--line-2:#33435d;--cursor:#53d3c4;--cursor-2:#92ebdc;
+--accent:#53d3c4;--accent-2:#92ebdc;--accent-weak:#103635;--accent-line:#24635f;--on-accent:#0b1c29;
 --ok:#34d399;--ok-weak:#0f2c23;--ok-line:#1d5744;--bad:#fb7185;--bad-weak:#331620;--bad-line:#6b2638;
 --warn:#fbbf24;--warn-weak:#33260f;--warn-line:#694c1a;
 --shadow-sm:0 1px 2px rgba(0,0,0,.35);--shadow:0 2px 4px rgba(0,0,0,.32),0 10px 24px -10px rgba(0,0,0,.65)}}
