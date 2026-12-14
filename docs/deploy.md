@@ -64,6 +64,17 @@ code). Identifiers are minted once per account and never migrate (PRD
 SW-01/SW-04). The earlier account backend stays available (`ACCOUNT_BACKEND` unset)
 until cutover is accepted.
 
+## PROXY protocol (real console IP)
+
+The TLS listener (`NX_ADDR`, default `:443`) automatically unwraps PROXY protocol v1 and v2
+headers from private, loopback, or link-local peers (e.g. Traefik's SNI-passthrough TCP
+router) and passes headerless TLS streams through untouched. Public peers are never trusted
+to supply a PROXY header.
+
+To expose the console's real WAN IP to `/v1/ip` (Switch System Settings → Test Connection)
+and logs, enable `proxyProtocol: { version: 2 }` on Traefik's `nx-baas` TCP backend service
+after deploying a build with `proxyproto.go`.
+
 ## Operations
 
 - Everything the adapter does not recognise is logged in full (`!! UNHANDLED`); that is how

@@ -16,6 +16,7 @@ import (
 	"crypto/x509"
 	_ "embed"
 	"log"
+	"net"
 	"net/http"
 	"nx-baas/httplog"
 	"nx-baas/internal/acbaa"
@@ -305,7 +306,11 @@ func main() {
 		}
 	}
 
-	log.Fatal(srv.ListenAndServeTLS("", ""))
+	ln, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Fatal(srv.ServeTLS(proxyListener{ln}, "", ""))
 }
 
 // locks is the ban check, shared by every surface.

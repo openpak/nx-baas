@@ -11,6 +11,10 @@
 Generated from git history on 2026-09-15. `git log` stays the source
 of truth; this file is the readable summary.
 
+## v0.62.8 — 2026-12-14
+
+- tls (`proxyproto.go`, `main.go`): unwrap optional PROXY protocol v1/v2 headers from private, loopback, or link-local peers on `NX_ADDR` while passing headerless TLS through untouched (per-connection lazy unwrap, never blocking `Accept`). Once Traefik enables `proxyProtocol: { version: 2 }` on the `nx-baas` TCP backend, `/v1/ip` returns the console's real WAN IP instead of Traefik's container address.
+
 ## v0.62.2 - 2026-11-05
 
 Data duplication audit, phase 10b (openpak/prds#131), findings of the nightly dedup-check.
