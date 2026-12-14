@@ -254,7 +254,7 @@ func (s *Service) NoteClientPresence(u *store.User, deviceID, client, clientOS, 
 	lease := int64(Lease().Seconds())
 	before := s.Snapshot(u.ID)
 	defer func() { s.NotifyIfChanged(u.ID, before) }()
-	s.Store.Update(u, func(u *store.User) {
+	s.Store.UpdatePresence(u, func(u *store.User) {
 		if u.DevicePresence == nil {
 			u.DevicePresence = map[string]*store.DevicePresence{}
 		}
@@ -315,7 +315,7 @@ func (s *Service) RenewDevicePresence(userID, deviceID string) {
 			e.ExpiresAt = now + lease
 		}
 	}
-	s.Store.Update(u, func(u *store.User) {
+	s.Store.UpdatePresence(u, func(u *store.User) {
 		if deviceID != "" {
 			extend(u.DevicePresence[deviceID])
 			return
@@ -349,7 +349,7 @@ func (s *Service) ExpireDevicePresence(u *store.User, deviceID string) {
 	now := time.Now().Unix()
 	before := s.Snapshot(u.ID)
 	defer func() { s.NotifyIfChanged(u.ID, before) }()
-	s.Store.Update(u, func(u *store.User) {
+	s.Store.UpdatePresence(u, func(u *store.User) {
 		e := u.DevicePresence[deviceID]
 		if e == nil || e.ExpiresAt <= now {
 			return // not live; nothing to end
@@ -511,7 +511,7 @@ func (s *Service) ReconcileOnce(now time.Time, lease time.Duration) {
 func (s *Service) ExpireLocal(u *store.User, now int64, lease time.Duration) {
 	before := s.Snapshot(u.ID)
 	defer func() { s.NotifyIfChanged(u.ID, before) }()
-	s.Store.Update(u, func(u *store.User) {
+	s.Store.UpdatePresence(u, func(u *store.User) {
 		for id, e := range u.DevicePresence {
 			if e.ExpiresAt != 0 && e.ExpiresAt <= now {
 				// Ended, not forgotten: the entry becomes the departure, so

@@ -1,5 +1,5 @@
-// Package pgdoc keeps nx-baas's player state in Postgres: one table, one row per
-// document (key + jsonb), saved in one statement exactly where the JSON file used to
+// Package pgdoc keeps nx-baas's player state in Postgres: one row per
+// document plus small per-user presence patches, saved where the JSON file used to
 // be written. Owner rule 2026-11-03: Postgres is the store so one database backup
 // covers everything.
 //
@@ -33,6 +33,13 @@ const schema = `CREATE TABLE IF NOT EXISTS nxbaas_docs (
   key        text PRIMARY KEY,
   doc        jsonb NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS nxbaas_presence (
+  document text NOT NULL REFERENCES nxbaas_docs(key) ON DELETE CASCADE,
+  user_id text NOT NULL,
+  base_version timestamptz NOT NULL,
+  patch jsonb NOT NULL,
+  PRIMARY KEY(document,user_id)
 )`
 
 // Open connects (small pool) and creates the table.
@@ -61,7 +68,13 @@ func (d *DB) get(key string) ([]byte, bool, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var b []byte
-	err := d.pool.QueryRow(ctx, `SELECT doc::text FROM nxbaas_docs WHERE key=$1`, key).Scan(&b)
+	err := d.pool.QueryRow(ctx, `SELECT CASE WHEN patches IS NULL THEN doc ELSE
+            jsonb_set(doc,'{users}',(doc->'users') || patches) END::text
+        FROM nxbaas_docs d LEFT JOIN LATERAL (
+          SELECT jsonb_object_agg(user_id,(doc->'users'->user_id) || patch) AS patches
+          FROM nxbaas_presence
+          WHERE document=d.key AND base_version=d.updated_at AND (doc->'users') ? user_id
+        ) p ON true WHERE d.key=$1`, key).Scan(&b)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, false, nil
@@ -76,7 +89,12 @@ func (d *DB) put(key string, b []byte, overwrite bool) error {
 	defer cancel()
 	q := `INSERT INTO nxbaas_docs(key,doc) VALUES($1,$2::jsonb) ON CONFLICT (key) DO NOTHING`
 	if overwrite {
-		q = `INSERT INTO nxbaas_docs(key,doc) VALUES($1,$2::jsonb) ON CONFLICT (key) DO UPDATE SET doc=EXCLUDED.doc, updated_at=now()`
+		// Full snapshots include all current presence. Discard old patches even
+		// when the new snapshot equals the base (e.g. a reverted change).
+		q = `WITH cleared AS (DELETE FROM nxbaas_presence WHERE document=$1)
+             INSERT INTO nxbaas_docs(key,doc) VALUES($1,$2::jsonb)
+             ON CONFLICT (key) DO UPDATE SET doc=EXCLUDED.doc, updated_at=now()
+             WHERE nxbaas_docs.doc IS DISTINCT FROM EXCLUDED.doc`
 	}
 	_, err := d.pool.Exec(ctx, q, key, string(b))
 	return err
@@ -127,4 +145,19 @@ func Write(path string, b []byte) error {
 		return os.Rename(tmp, path)
 	}
 	return Default.put(Key(path), b, true)
+}
+
+// WritePresence stores only volatile fields. Store.Mu serializes these writes
+// with full snapshots. A legacy writer changes updated_at, invalidating patches.
+func WritePresence(path, userID string, patch []byte) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	tag, err := Default.pool.Exec(ctx, `INSERT INTO nxbaas_presence(document,user_id,base_version,patch)
+ SELECT key,$2,updated_at,$3::jsonb FROM nxbaas_docs WHERE key=$1
+ ON CONFLICT(document,user_id) DO UPDATE SET base_version=EXCLUDED.base_version,patch=EXCLUDED.patch`,
+		Key(path), userID, string(patch))
+	if err == nil && tag.RowsAffected() != 1 {
+		return errors.New("presence snapshot missing")
+	}
+	return err
 }

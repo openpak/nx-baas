@@ -55,3 +55,67 @@ func TestRestartSeesState(t *testing.T) {
 		t.Fatal("DB mode must not write the file")
 	}
 }
+
+func TestPresenceSnapshot(t *testing.T) {
+	url := os.Getenv("NX_BAAS_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("requires PostgreSQL")
+	}
+	ctx := context.Background()
+	d, err := Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	Default = d
+	defer func() { Default = nil }()
+	const k = "test-presence.json"
+	defer d.pool.Exec(ctx, "DELETE FROM nxbaas_docs WHERE key=$1", k)
+	base := []byte(`{"users":{"a":{"label":"keep","updatedAt":1},"b":{"updatedAt":7}}}`)
+	if err := d.put(k, base, true); err != nil {
+		t.Fatal(err)
+	}
+	version := func() string {
+		var v string
+		if err := d.pool.QueryRow(ctx, "SELECT xmin::text FROM nxbaas_docs WHERE key=$1", k).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	old := version()
+	for _, id := range []string{"a", "gone"} {
+		if err := WritePresence(k, id, []byte(`{"updatedAt":2}`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(want string) {
+		t.Helper()
+		got, ok, err := d.get(k)
+		var same bool
+		if err != nil || !ok {
+			t.Fatalf("read: %v %v", ok, err)
+		}
+		if err = d.pool.QueryRow(ctx, "SELECT $1::jsonb=$2::jsonb", string(got), want).Scan(&same); err != nil || !same {
+			t.Fatalf("got %s, err %v", got, err)
+		}
+	}
+	check(`{"users":{"a":{"label":"keep","updatedAt":2},"b":{"updatedAt":7}}}`)
+	if err := d.put(k, base, true); err != nil {
+		t.Fatal(err)
+	}
+	check(string(base))
+	if version() != old {
+		t.Fatal("heartbeat or unchanged save rewrote the snapshot")
+	}
+	if err := WritePresence(k, "a", []byte(`{"updatedAt":3}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.put(k, []byte(`{"users":{}}`), true); err != nil {
+		t.Fatal(err)
+	}
+	check(`{"users":{}}`)
+	var n int
+	if err := d.pool.QueryRow(ctx, "SELECT count(*) FROM nxbaas_presence WHERE document=$1", k).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("retained patches: %d %v", n, err)
+	}
+}

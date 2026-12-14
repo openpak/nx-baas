@@ -554,3 +554,30 @@ func (s *Store) PIDForNA(naID string) uint64 {
 	defer s.Mu.Unlock()
 	return s.NaToPID[naID]
 }
+
+// UpdatePresence serializes lease changes with account edits and erasure.
+// Only the presence fields and updatedAt may be changed by f.
+func (s *Store) UpdatePresence(u *User, f func(*User)) {
+	s.Mu.Lock()
+	defer s.Mu.Unlock()
+	if u == nil || s.Users[u.ID] != u {
+		return
+	}
+	f(u)
+	u.UpdatedAt = time.Now().Unix()
+	if pgdoc.Default != nil {
+		b, err := json.Marshal(struct {
+			Devices   map[string]*DevicePresence `json:"devicePresence"`
+			Presence  Presence                   `json:"presence"`
+			UpdatedAt int64                      `json:"updatedAt"`
+		}{u.DevicePresence, u.Presence, u.UpdatedAt})
+		if err == nil {
+			err = pgdoc.WritePresence(s.FilePath, u.ID, b)
+		}
+		if err == nil {
+			return
+		}
+		log.Printf("[nx-baas] presence patch failed, saving full state: %v", err)
+	}
+	s.save()
+}

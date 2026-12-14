@@ -85,3 +85,16 @@ after deploying a build with `proxyproto.go`.
   request with no cache (fix: a short TTL cache).
 - `go.mod` uses `replace openpak/account => ../account`, so container builds need the whole
   tree as build context until the core publishes versioned modules.
+
+## Presence storage
+
+Back up the whole database. The service creates `nxbaas_presence` on startup.
+Each user has at most one patch per document. A heartbeat changes that row
+without rewriting the entire account directory. Reads merge patches for the
+current document version. Full saves fold them into the snapshot and remove
+the patches atomically, including when an account is erased.
+
+A rollback to a version without patch support reads the last full snapshot.
+Presence can be stale until clients renew their leases. Keep the patch table
+through the rollback. A full save from the previous version invalidates older
+patches by changing the document timestamp.
