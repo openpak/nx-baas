@@ -98,3 +98,10 @@ A rollback to a version without patch support reads the last full snapshot.
 Presence can be stale until clients renew their leases. Keep the patch table
 through the rollback. A full save from the previous version invalidates older
 patches by changing the document timestamp.
+
+## Graceful shutdown
+
+Send `SIGTERM` or `SIGINT` and allow at least 10 seconds before a forced stop.
+The process drains the console, game API and optional plain HTTP listeners for up to six seconds.
+Connections still open at the deadline are closed. A normal stop exits with
+status zero. Check the logs for interrupted requests before retrying a write.

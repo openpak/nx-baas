@@ -40,8 +40,10 @@ import (
 	"nx-baas/internal/token"
 	"nx-baas/redact"
 	"os"
+	"os/signal"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -112,6 +114,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("[nx-baas] postgres: %v", redact.Err(err))
 	}
+	defer closeStore(pg.Close)
 	pgdoc.Default = pg
 	log.Printf("[nx-baas] player state store: postgres (table nxbaas_docs)")
 	key := token.LoadRSAKey(httpx.Getenv("BAAS_SIGNING_KEY", "/keys/baas_signing_key.pem"))
@@ -274,32 +277,35 @@ func main() {
 	}
 	// The game-facing API (Photon room presence, invitations) is plain HTTP on an internal
 	// port -- consoles never reach it, only the Photon server, the emulator and rig tooling.
-	go func() {
-		addr := httpx.Getenv("NX_API_ADDR", ":20070")
-		if httpx.Getenv("NX_INTERNAL_KEY", httpx.Getenv("OPENPAK_INTERNAL_KEY", "")) == "" {
-			if os.Getenv("NX_INTERNAL_INSECURE") == "1" {
-				log.Printf("[nx-baas] WARNING: game API on %s runs with NX_INTERNAL_INSECURE=1: /internal routes accept without a key. Isolated development only.", addr)
-			} else {
-				log.Printf("[nx-baas] game API on %s has no NX_INTERNAL_KEY: /internal routes refuse everything until one is configured", addr)
-			}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	errs := make(chan error, 2)
+	addr := httpx.Getenv("NX_API_ADDR", ":20070")
+	if httpx.Getenv("NX_INTERNAL_KEY", httpx.Getenv("OPENPAK_INTERNAL_KEY", "")) == "" {
+		if os.Getenv("NX_INTERNAL_INSECURE") == "1" {
+			log.Printf("[nx-baas] WARNING: game API on %s runs with NX_INTERNAL_INSECURE=1: /internal routes accept without a key. Isolated development only.", addr)
+		} else {
+			log.Printf("[nx-baas] game API on %s has no NX_INTERNAL_KEY: /internal routes refuse everything until one is configured", addr)
 		}
-		log.Printf("[nx-baas] game API listening %s (photon-room, invitations, mint-token)", addr)
-		log.Fatal((&http.Server{Addr: addr, Handler: httplog.Wrap("[nx-baas] api", httplog.Options{Path: redact.Path}, s.gameAPI()), ErrorLog: redact.ErrorLog()}).ListenAndServe())
-	}()
+	}
+	log.Printf("[nx-baas] game API listening %s (photon-room, invitations, mint-token)", addr)
+	apiSrv := &http.Server{Addr: addr, Handler: httplog.Wrap("[nx-baas] api", httplog.Options{Path: redact.Path}, s.gameAPI()), ErrorLog: redact.ErrorLog()}
+	go func() { errs <- apiSrv.ListenAndServe() }()
 	log.Printf("[nx-baas] listening %s (BAAS + Nintendo Account); account backend %s; users=%d devices=%d", srv.Addr, httpx.Getenv("ACCOUNT_BACKEND", "unset"), len(s.Store.Users), len(s.Store.Devices))
 	// The console's web applet enforces certificate checking unless Atmosphère patches it, so
 	// the link page is also served over plain HTTP. Nothing secret crosses it: the console
 	// shows a short-lived code, the password is typed on the phone against the public site,
 	// and the link is approved on the console itself.
+	var plain *http.Server
 	if addr := httpx.Getenv("NX_HTTP_ADDR", ""); addr != "" {
+		plain = &http.Server{Addr: addr, Handler: handler, ErrorLog: redact.ErrorLog()}
 		go func() {
 			log.Printf("[nx-baas] plain HTTP on %s (link page without TLS)", addr)
-			if err := (&http.Server{Addr: addr, Handler: handler, ErrorLog: redact.ErrorLog()}).ListenAndServe(); err != nil {
+			if err := plain.ListenAndServe(); err != http.ErrServerClosed {
 				log.Printf("[nx-baas] plain HTTP listener stopped: %v", redact.Err(err))
 			}
 		}()
 	}
-
 	if tlsConf.GetConfigForClient == nil {
 		tlsConf.GetConfigForClient = func(h *tls.ClientHelloInfo) (*tls.Config, error) {
 			return clientCertFor(h, tlsConf)
@@ -310,7 +316,14 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Fatal(srv.ServeTLS(proxyListener{ln}, "", ""))
+	go func() { errs <- srv.ServeTLS(proxyListener{ln}, "", "") }()
+	select {
+	case err := <-errs:
+		log.Fatalf("[nx-baas] listener stopped: %s", redact.Err(err))
+	case <-ctx.Done():
+	}
+	stop()
+	drain(6*time.Second, srv, apiSrv, plain)
 }
 
 // locks is the ban check, shared by every surface.

@@ -11,6 +11,10 @@
 Generated from git history on 2026-09-15. `git log` stays the source
 of truth; this file is the readable summary.
 
+## v0.62.10 — 2026-12-14
+
+- Drain the console, game API and optional plain HTTP listeners on SIGTERM and SIGINT with a six-second deadline.
+
 ## v0.62.8 — 2026-12-14
 
 - tls (`proxyproto.go`, `main.go`): unwrap optional PROXY protocol v1/v2 headers from private, loopback, or link-local peers on `NX_ADDR` while passing headerless TLS through untouched (per-connection lazy unwrap, never blocking `Accept`). Once Traefik enables `proxyProtocol: { version: 2 }` on the `nx-baas` TCP backend, `/v1/ip` returns the console's real WAN IP instead of Traefik's container address.
