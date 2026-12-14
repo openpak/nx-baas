@@ -19,6 +19,11 @@ OpenPak's Switch BAAS Server.
 | `receive.hac.<env>.er.srv.nintendo.net` | Console error reports, forwarded to the website |
 | Game API, `:20070` by default (`NX_API_ADDR`) | Internal HTTP for Photon, the emulator and rig tooling; consoles never reach it |
 
+Linked game logins (`POST /1.0.0/login` with `appAuthNToken`) return
+`summary.nintendo.hasMembership: true` so the Switch can read the online
+licence immediately. This uses the same membership policy as the account
+profile and membership endpoints. No configuration change is needed.
+
 ## Run
 
 ```sh

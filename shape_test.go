@@ -61,9 +61,7 @@ func (f fakeBackend) NexSigningKey() []byte                           { return [
 // reply a real console accepted, with every value stripped, so the repository
 // carries the target without carrying anybody's account.
 //
-// This test has caught, after the fact: an extra top-level "summary" key we
-// invented, extras.self losing its nxAccount, and a thumbnail that still said
-// "default" after the console had uploaded a picture.
+// A title login also supplies the membership result used by the game.
 func TestLoginReplyMatchesTheShapeAConsoleAccepts(t *testing.T) {
 	raw, err := os.ReadFile("testdata/accepted-login-shape.json")
 	if err != nil {
@@ -88,33 +86,47 @@ func TestLoginReplyMatchesTheShapeAConsoleAccepts(t *testing.T) {
 	id := &identity.Identity{PID: 1, NaID: "aabbccdd11223344", Nickname: "tester",
 		FriendCode: "SW-0000-0000-0000", Country: "IE", BsDid: "did"}
 
-	// Through the real endpoint, not by building the object here: the first
-	// version of this test assembled the top level itself and therefore could
-	// not see the extra "summary" key the handler was adding — which is the
-	// bug it existed to catch. Verified by putting that key back and watching
-	// this fail.
 	s.Acct = fakeBackend{id: id}
-	form := "id=" + d.ID + "&password=" + d.Password + "&appAuthNToken=x"
-	r := httptest.NewRequest("POST", "https://"+core.BaasHost+"/1.0.0/login", nil)
-	r.Host = core.BaasHost
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	w := httptest.NewRecorder()
-	s.baasSvc().Handle(w, r, []byte(form))
-	if w.Code != http.StatusOK {
-		t.Fatalf("login = %d: %s", w.Code, w.Body.String())
-	}
-	var got map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
-		t.Fatalf("login reply is not JSON: %v", err)
-	}
+	base := "id=" + d.ID + "&password=" + d.Password
+	for _, tc := range []struct {
+		name, form string
+		game       bool
+	}{
+		{"account", base, false},
+		{"game", base + "&appAuthNToken=x", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			form := tc.form
+			r := httptest.NewRequest("POST", "https://"+core.BaasHost+"/1.0.0/login", nil)
+			r.Host = core.BaasHost
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			w := httptest.NewRecorder()
+			s.baasSvc().Handle(w, r, []byte(form))
+			if w.Code != http.StatusOK {
+				t.Fatalf("login = %d: %s", w.Code, w.Body.String())
+			}
+			var got map[string]any
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+				t.Fatalf("login reply is not JSON: %v", err)
+			}
 
-	if missing, extra := compareShape(want, got, ""); len(missing)+len(extra) > 0 {
-		for _, k := range missing {
-			t.Errorf("missing: %s — the console was given this and accepted it", k)
-		}
-		for _, k := range extra {
-			t.Errorf("extra: %s — not in a reply the console is known to accept", k)
-		}
+			if tc.game {
+				summary, _ := got["summary"].(map[string]any)
+				nintendo, _ := summary["nintendo"].(map[string]any)
+				if len(summary) != 1 || len(nintendo) != 1 || nintendo["hasMembership"] != true {
+					t.Errorf("game login missing boolean summary.nintendo.hasMembership=true")
+				}
+				delete(got, "summary")
+			}
+			if missing, extra := compareShape(want, got, ""); len(missing)+len(extra) > 0 {
+				for _, k := range missing {
+					t.Errorf("missing: %s — the console was given this and accepted it", k)
+				}
+				for _, k := range extra {
+					t.Errorf("extra: %s — not in a reply the console is known to accept", k)
+				}
+			}
+		})
 	}
 }
 

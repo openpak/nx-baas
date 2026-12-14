@@ -363,10 +363,12 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request, body []byte) {
 				return token.RandHex(8)
 			}(), di, sn), "tokenType": "Bearer",
 		}
-		// No "summary": the login reply a console accepted carries exactly
-		// accessToken, expiresIn, idToken, tokenType and user. Membership is
-		// answered on capi's memberships endpoint, which is where the console
-		// actually asks.
+		// The console caches both the presence and the value of this field
+		// for GetNetworkServiceLicenseKind. A game can ask before any capi
+		// request. Keep account setup and federation replies unchanged.
+		if p == "/1.0.0/login" && u.PID != 0 && form.Get("appAuthNToken") != "" {
+			res["summary"] = map[string]any{"nintendo": map[string]any{"hasMembership": true}}
+		}
 		log.Printf("[nx-baas] %s user=%s pid=%s ua=%s", seg[1], redact.Tag(u.ID), redact.Tag(u.PID), redact.IDs(r.UserAgent()))
 		httpx.WriteJSON(w, 200, res)
 		return
