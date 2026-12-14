@@ -66,6 +66,27 @@ var pctlPinInBody = regexp.MustCompile(`("(?:synchronizedUnlockCode|unlockCode|u
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	host := httpx.HostOf(r)
+	// Scarlet and Violet open this host in the console browser. Keep news
+	// separate from account routes and never forward the query or body.
+	if host == "news-lp1.pokemon-home.com" {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		if r.Method == http.MethodGet {
+			io.WriteString(w, `<!doctype html><html lang="en"><meta charset="utf-8">
+<title>OpenPak News</title><style>body{background:#112338;color:white;margin:10%;font:26px sans-serif}h1{color:#74e4c6}</style>
+<h1>OpenPak News</h1><h2>Pokémon Scarlet &amp; Violet</h2>
+<p>No announcements right now. Close this page to return to the game.</p>
+<p lang="pt-BR">Sem novidades no momento. Feche esta página para voltar ao jogo.</p></html>`)
+		}
+		return
+	}
 	// A family that moved to its own service is forwarded before anything here reads the
 	// body (split.go); with no forward URL configured this is a no-op.
 	if s.forwardMoved(w, r) {

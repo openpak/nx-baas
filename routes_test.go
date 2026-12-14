@@ -21,3 +21,21 @@ func TestAcbaaHostIsRoutedToTheACNHAPI(t *testing.T) {
 		t.Fatalf("acbaa host answered %d %q: it did not reach the ACNH API", w.Code, w.Body)
 	}
 }
+
+func TestPokemonNews(t *testing.T) {
+	s := &server{Core: &core.Core{}}
+	for method, status := range map[string]int{"GET": 200, "HEAD": 200, "POST": 405} {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest(method, "https://news-lp1.pokemon-home.com/1.0.0/login?lang=private-value", nil))
+		if w.Code != status || w.Header().Get("Location") != "" || strings.Contains(w.Body.String(), "private-value") {
+			t.Fatalf("%s: status=%d headers=%v", method, w.Code, w.Header())
+		}
+		if method == "GET" {
+			if !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") || !strings.Contains(w.Body.String(), "OpenPak News") {
+				t.Fatal("missing news page")
+			}
+		} else if w.Body.Len() != 0 {
+			t.Errorf("%s returned a body", method)
+		}
+	}
+}
