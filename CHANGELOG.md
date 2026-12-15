@@ -11,6 +11,10 @@
 Generated from git history on 2026-09-15. `git log` stays the source
 of truth; this file is the readable summary.
 
+## v0.62.14 — 2026-12-15
+
+- Voice-chat lobby (`assets/lobby.html`, `internal/services/nso.go`): probe `window.nx.system.setNsaIdTokenAvailableCallback(err, token)` and multi-arity NA/NSA token bridge methods instead of stopping after a 1-arg `requestNaIdToken` failure, accept verified unexpired BAAS NSA `id_token`s (including users without `NaID` and raw `Nintendo-Nsa-Id-Token` headers) on `/_openpak/voice`, and add `POST /_openpak/voice_diag` bridge diagnostics so Switch Online Lounge displays active game voice rooms instead of silently clearing on 401.
+
 ## v0.62.13 — 2026-12-15
 
 - Serve the NEX `SmartDeviceVoiceChat` API on `api-<env>.znc.srv.nintendo.net/v1/NX/*` (`getToken`, `joinRoom`, `activateRoom`, `ping`, `leaveRoom`, `deactivateRoom`, `changeChannel`, `setVoiceChatChannel`, `setRoomStatus`, `changeRoomStatus`) in `internal/services/znc.go`, fixing Switch error `2306-0524` (`Transport::NotFound` on HTTP 404) when creating a Splatoon 2 Private Battle with voice chat enabled.

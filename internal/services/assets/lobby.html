@@ -98,22 +98,33 @@
 </main>
 <script>
 (function () {
-  // The applet bridge, as nx-baas's shopBridgeJS has it: the console exposes the NA id token
-  // under one of a few names depending on the applet; ask each until one answers.
-  var NX_SPACES = ['shop', 'ec', 'account', 'lhub', 'lobby'];
-  function nxFind(name) {
-    var nx = window.nx; if (!nx) { return null; }
+  // Switch web applets expose tokens under different window.nx namespaces depending on the
+  // applet (ShareApplet/LobbyApplet use window.nx.system.setNsaIdTokenAvailableCallback(err, tok);
+  // Shop/Lhub use nx.shop / nx.lhub / nx.account). Probe every candidate namespace and keep
+  // listening so a late callback still loads the room even after an initial fallback check.
+  var NX_SPACES = ['system', 'lobby', 'account', 'shop', 'ec', 'lhub'];
+  function nxFindAll(name) {
+    var out = [];
+    var nx = window.nx; if (!nx) { return out; }
     for (var i = 0; i < NX_SPACES.length; i++) {
       var o = nx[NX_SPACES[i]];
-      if (o && typeof (o[name]) === 'function') { return { fn: o[name], self: o }; }
+      if (o && typeof (o[name]) === 'function') {
+        out.push({ fn: o[name], self: o, where: 'nx.' + NX_SPACES[i] + '.' + name });
+      }
     }
-    if (typeof (nx[name]) === 'function') { return { fn: nx[name], self: nx }; }
-    return null;
+    if (typeof (nx[name]) === 'function') {
+      out.push({ fn: nx[name], self: nx, where: 'nx.' + name });
+    }
+    return out;
+  }
+  function nxFind(name) {
+    var all = nxFindAll(name);
+    return all.length ? all[0] : null;
   }
   function nxCall(name, args, cb) {
     var f = nxFind(name);
     if (!f) { return false; }
-    function got(v) { if (cb) { cb(v); } }
+    function got(a, b) { if (cb) { cb(b !== undefined ? [a, b] : a); } }
     try {
       var r = f.fn.apply(f.self, (args || []).concat([got]));
       if (r && typeof (r.then) === 'function') { r.then(got, function () { got(null); }); }
@@ -124,6 +135,13 @@
   function nxToken(v) {
     if (!v) { return null; }
     if (typeof (v) === 'string') { return v.split('.').length === 3 ? v : null; }
+    if (Array.isArray(v)) {
+      for (var i = 0; i < v.length; i++) {
+        var t = nxToken(v[i]);
+        if (t) { return t; }
+      }
+      return null;
+    }
     return nxToken(v.idToken || v.id_token || v.naIdToken || v.nsaIdToken || v.token || v.value || null);
   }
   function param(k) {
@@ -133,6 +151,15 @@
   function $(id) { return document.getElementById(id); }
   function gameName(t) {
     return String(t || '').split('-').map(function (w) { return w ? w.charAt(0).toUpperCase() + w.slice(1) : w; }).join(' ');
+  }
+  function diag(o) {
+    try {
+      fetch('/_openpak/voice_diag', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(o)
+      });
+    } catch (e) {}
   }
 
   // Leaving: the callback URL ends the Lobby applet; the rest are for other hosts.
@@ -171,29 +198,107 @@
   }
 
   var token = null;
+  var timer = null;
+  var lastStatus = 0;
   function ask() {
     if (param('demo')) { show({ code: 'KX7P2Q', title: 'splatoon-2', players: 4, in_voice: 2, max_members: 8 }); return; }
     var headers = {};
     if (token) { headers['Authorization'] = 'Bearer ' + token; }
     fetch('/_openpak/voice?app_id=' + encodeURIComponent(param('app_id')), { headers: headers, cache: 'no-store' })
       .then(function (r) {
-        if (r.status === 401) { $('waiting').textContent = ''; stop(); return null; }
+        if (r.status !== lastStatus) {
+          lastStatus = r.status;
+          diag({ event: 'voice', status: r.status, has_token: !!token });
+        }
+        if (r.status === 401) { $('waiting').textContent = ''; stop(); return undefined; }
         return r.ok ? r.json() : null;
       })
-      .then(function (room) { if (room !== undefined && timer) { show(room); } })
+      .then(function (room) { if (room !== undefined) { show(room); } })
       .catch(function () { show(null); });
   }
-  var timer = null;
-  function start() { ask(); timer = setInterval(ask, 5000); }
+  function start() {
+    stop();
+    ask();
+    timer = setInterval(ask, 5000);
+  }
   function stop() { if (timer) { clearInterval(timer); timer = null; } }
 
-  // Ask for the token first; a console that offers no bridge still gets the steps and a try.
-  var asked = false;
-  function take(v) { if (asked) { return; } asked = true; token = nxToken(v); start(); }
-  if (!nxCall('requestNaIdToken', [], take)) {
-    if (!nxCall('ensureNaIdToken', [], take)) { nxCall('loadCachedNaIdToken', [], take); }
+  function acceptToken(where, raw) {
+    var t = nxToken(raw);
+    if (!t) { return false; }
+    if (t === token) { return true; }
+    token = t;
+    diag({ event: 'token', where: where });
+    start();
+    return true;
   }
-  setTimeout(function () { if (!asked) { asked = true; start(); } }, 3000);
+
+  // Report available window.nx namespaces once (keys only, never token values).
+  // Use for..in because Switch WebKit exposes host bridge methods on prototypes.
+  (function reportBridge() {
+    var nx = window.nx;
+    if (!nx) { diag({ event: 'load', nx: false }); return; }
+    var spaces = {};
+    try {
+      for (var k in nx) {
+        var v = nx[k];
+        if (v && typeof (v) === 'object') {
+          var sub = [];
+          try { for (var m in v) { sub.push(m); if (sub.length >= 40) { break; } } } catch (e) {}
+          spaces[k] = sub;
+        } else {
+          spaces[k] = typeof (v);
+        }
+      }
+    } catch (e) {}
+    diag({ event: 'load', nx: true, spaces: spaces });
+  })();
+
+  // 1. Primary Switch systemWeb NSA id token callback: (err, idToken) or (idToken).
+  var nsaCbs = nxFindAll('setNsaIdTokenAvailableCallback');
+  for (var i = 0; i < nsaCbs.length; i++) {
+    (function (f) {
+      try {
+        f.fn.call(f.self, function (a, b) {
+          if (!acceptToken(f.where, b)) { acceptToken(f.where, a); }
+        });
+      } catch (e) {}
+    })(nsaCbs[i]);
+  }
+
+  // 2. NA/NSA token methods with multi-arity fallback (FW 22.5.0+ requestNaIdToken rejects 1 arg).
+  var methods = ['requestNaIdToken', 'ensureNaIdToken', 'loadCachedNaIdToken', 'requestNsaIdToken', 'getNsaIdToken'];
+  for (var m = 0; m < methods.length; m++) {
+    var found = nxFindAll(methods[m]);
+    for (var j = 0; j < found.length; j++) {
+      (function (f) {
+        var CB = {};
+        var tries = [[CB], [false, CB], [true, CB], [CB, CB], ['', CB], [{}, CB]];
+        function attempt(k) {
+          if (token || k >= tries.length) { return; }
+          var next = function () { attempt(k + 1); };
+          var args = tries[k].map(function (arg) {
+            return arg === CB ? function (a, b) {
+              if (!acceptToken(f.where, b) && !acceptToken(f.where, a)) { next(); }
+            } : arg;
+          });
+          try {
+            var r = f.fn.apply(f.self, args);
+            if (r && typeof (r.then) === 'function') {
+              r.then(function (v) { if (!acceptToken(f.where, v)) { next(); } }, next);
+            } else if (r !== undefined) {
+              if (!acceptToken(f.where, r)) { setTimeout(next, 500); }
+            }
+          } catch (e) { next(); }
+        }
+        attempt(0);
+      })(found[j]);
+    }
+  }
+
+  // Fallback if no bridge answered within 3 s (desktop browser or applet without bridge).
+  // A token arriving later via callback still calls start() and shows the room.
+  setTimeout(function () { if (!token && !timer) { start(); } }, 3000);
 })();
 </script>
 </body>

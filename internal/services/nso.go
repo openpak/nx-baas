@@ -40,6 +40,7 @@ import (
 	"nx-baas/internal/core"
 	"nx-baas/internal/httpx"
 	"nx-baas/internal/nxaccount"
+	"nx-baas/internal/token"
 	"nx-baas/redact"
 	"path"
 	"strings"
@@ -101,33 +102,39 @@ func (s *Service) ZncLobby(w http.ResponseWriter, r *http.Request, body []byte) 
 		s.lobbyVoice(w, r)
 		return
 	}
+	if p == "/_openpak/voice_diag" && r.Method == http.MethodPost {
+		// Bridge diagnostics from lobby.html (namespace keys and status only, never tokens).
+		if len(body) > 2048 {
+			body = body[:2048]
+		}
+		log.Printf("[nso] znc lobby diag: %s", redact.IDs(string(body)))
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if p != "/lobby" && !strings.HasPrefix(p, "/lobby/") {
 		httpx.Dump(r, body, "!! UNHANDLED znc (only /lobby/ is known)")
 		httpx.WriteJSON(w, 404, map[string]any{"status": 404, "title": "not found"})
 		return
 	}
 	q := r.URL.Query()
-	log.Printf("[nso] znc lobby %s %s%s app_id=%q param=%q ua=%q -> OpenPak voice chat lobby",
-		r.Method, httpx.HostOf(r), redact.Path(p), redact.IDs(q.Get("app_id")), redact.IDs(q.Get("param")), redact.IDs(r.UserAgent()))
+	log.Printf("[nso] znc lobby %s %s%s app_id=%q param=%q ua=%q auth=%t nsa_hdr=%t -> OpenPak voice chat lobby",
+		r.Method, httpx.HostOf(r), redact.Path(p), redact.IDs(q.Get("app_id")), redact.IDs(q.Get("param")), redact.IDs(r.UserAgent()),
+		r.Header.Get("Authorization") != "", r.Header.Get("Nintendo-Nsa-Id-Token") != "")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	fmt.Fprint(w, lobbyPage)
 }
 
-// lobbyVoice is the lobby page's room lookup: the console's account from its NA id token,
+// lobbyVoice is the lobby page's room lookup: the console's account from its NA or NSA id token,
 // then the website's answer for that account's game room, passed through unchanged
 // (200 room, 404 in no room). 401 when the console can't be named; 503 when the website
 // is not configured or unreachable.
 func (s *Service) lobbyVoice(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	_, baasUser := s.shopPrincipal(r)
-	account := ""
-	if s.Store == nil || baasUser == "" {
-		// fall through to 401
-	} else if u := s.Store.User(baasUser); u != nil && s.Locks.Src() != nil {
-		account = s.Locks.Src().AccountFor(u.PID)
-	}
+	account := s.lobbyAccount(r)
 	if account == "" {
+		log.Printf("[nso] lobby voice: 401 unknown console (auth=%t nsa_hdr=%t)",
+			r.Header.Get("Authorization") != "", r.Header.Get("Nintendo-Nsa-Id-Token") != "")
 		httpx.WriteJSON(w, 401, map[string]any{"status": 401, "title": "who is this console?"})
 		return
 	}
@@ -153,6 +160,58 @@ func (s *Service) lobbyVoice(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(resp.StatusCode)
 	io.Copy(w, io.LimitReader(resp.Body, 64<<10))
+}
+
+// lobbyAccount resolves the core account id for /_openpak/voice from either an NA id token
+// (via shopPrincipal) or a BAAS NSA id token (from window.nx.system.setNsaIdTokenAvailableCallback,
+// even when the BAAS user has no NaID recorded). Locked accounts are refused.
+func (s *Service) lobbyAccount(r *http.Request) string {
+	var pid uint64
+	if _, baasUser := s.shopPrincipal(r); baasUser != "" && s.Store != nil {
+		if u := s.Store.User(baasUser); u != nil {
+			pid = u.PID
+		}
+	}
+	if pid == 0 && s.Key != nil && s.Store != nil {
+		for _, h := range []string{"Authorization", "Nintendo-Nsa-Id-Token"} {
+			raw := strings.TrimSpace(r.Header.Get(h))
+			raw = strings.TrimPrefix(raw, "Bearer ")
+			if raw == "" {
+				continue
+			}
+			claims, err := token.ParseJWT(raw, &s.Key.PublicKey)
+			if err != nil {
+				continue
+			}
+			if httpx.Str(claims, "iss") != core.BaasIssuer || httpx.Str(claims, "typ") != "id_token" {
+				continue
+			}
+			exp, ok := claims["exp"].(float64)
+			if !ok || int64(exp) <= time.Now().Unix() {
+				continue
+			}
+			if u := s.Store.User(httpx.Str(claims, "sub")); u != nil && u.PID != 0 {
+				pid = u.PID
+				break
+			}
+		}
+	}
+	if pid == 0 {
+		return ""
+	}
+	account := ""
+	if s.Locks != nil && s.Locks.Src() != nil {
+		account = s.Locks.Src().AccountFor(pid)
+	}
+	if account == "" {
+		if b, ok := s.Acct.(interface{ AccountFor(uint64) string }); ok {
+			account = b.AccountFor(pid)
+		}
+	}
+	if account != "" && s.Locks != nil && s.Locks.AccountLock(account) != "" {
+		return ""
+	}
+	return account
 }
 
 // nsoMembership tells the page whose membership it is showing. The status itself is the

@@ -77,6 +77,35 @@ func TestZncLobbyVoiceAsksTheWebsiteForTheRoom(t *testing.T) {
 	if !strings.Contains(asked, "account_id=acc-") || !strings.Contains(asked, "app_id=01003BC0000A0000") {
 		t.Errorf("website asked %q", asked)
 	}
+
+	// Switch LobbyApplet/ShareApplet deliver a BAAS NSA id_token via
+	// window.nx.system.setNsaIdTokenAvailableCallback(err, token), including for users
+	// with no NaID recorded. Both Authorization: Bearer and raw Nintendo-Nsa-Id-Token work.
+	u := s.Store.UserByPID(7)
+	u.NaID = ""
+	nsaTok := s.baasSvc().IDToken(u, nil, "Kiiya", nil)
+	rec = hostReq(s, "web-lp1.znc.srv.nintendo.net", "GET", "/_openpak/voice?app_id=0100F8F0000A2000", nsaTok, "")
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "KX7P2Q") {
+		t.Fatalf("voice with BAAS NSA id_token (empty NaID) = %d %s", rec.Code, rec.Body.String())
+	}
+
+	rawReq := httptest.NewRequest("GET", "https://web-lp1.znc.srv.nintendo.net/_openpak/voice?app_id=0100F8F0000A2000", nil)
+	rawReq.Host = "web-lp1.znc.srv.nintendo.net"
+	rawReq.Header.Set("Nintendo-Nsa-Id-Token", nsaTok)
+	rawRec := httptest.NewRecorder()
+	s.ServeHTTP(rawRec, rawReq)
+	if rawRec.Code != 200 || !strings.Contains(rawRec.Body.String(), "KX7P2Q") {
+		t.Fatalf("voice with raw Nintendo-Nsa-Id-Token = %d %s", rawRec.Code, rawRec.Body.String())
+	}
+
+	// Lobby page probes window.nx.system.setNsaIdTokenAvailableCallback and reports bridge diagnostics.
+	page := hostReq(s, "web-lp1.znc.srv.nintendo.net", "GET", "/lobby/?app_id=0100F8F0000A2000", "", "")
+	if !strings.Contains(page.Body.String(), "setNsaIdTokenAvailableCallback") || !strings.Contains(page.Body.String(), "'system'") {
+		t.Errorf("lobby page missing systemWeb NSA token callback hook")
+	}
+	if diagRec := hostReq(s, "web-lp1.znc.srv.nintendo.net", "POST", "/_openpak/voice_diag", "", `{"event":"load","nx":true}`); diagRec.Code != 204 {
+		t.Errorf("voice_diag = %d, want 204", diagRec.Code)
+	}
 }
 
 // The Switch Online pages' feature icons are served from the binary.
