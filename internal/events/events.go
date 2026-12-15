@@ -84,6 +84,9 @@ func (s *Follower) Follow(b *identity.OpenpakBackend) {
 // account_deleted, the final erasure, drops the projection.
 func (s *Follower) apply(b *identity.OpenpakBackend, e *accountv1.InvalidationEvent) {
 	switch e.GetType() {
+	case "friend_changed":
+		// Silent visibility change. Never announce a block as a new friend.
+		s.projectionFriendsChanged(b, e.GetAccountId(), e.GetSubjectId())
 	case "friend_requested", "friend_accepted", "friend_removed":
 		s.projectionFriendsChanged(b, e.GetAccountId(), e.GetSubjectId())
 		// Integration wiring: the state above is committed, so the
@@ -167,15 +170,20 @@ func (s *Follower) projectionFriendsChanged(b *identity.OpenpakBackend, accountI
 	b.Proj.Mu.Lock()
 	p, other := b.Proj.ByAccount[accountID], b.Proj.ByAccount[otherID]
 	b.Proj.Mu.Unlock()
-	if p == nil {
-		return // no Switch identity on this side; nothing to refresh
-	}
-	if u := s.Store.User(p.BaasUserID); u != nil {
-		otherBaas := ""
-		if other != nil {
-			otherBaas = other.BaasUserID
+	// The event recipient might never have linked a Switch. The sender
+	// still needs to see their outgoing request on a linked Switch.
+	for _, pair := range [][2]*identity.Projection{{p, other}, {other, p}} {
+		if pair[0] == nil {
+			continue
 		}
-		s.Friends.FriendGraphChanged(u, otherBaas)
+		if u := s.Store.User(pair[0].BaasUserID); u != nil {
+			otherID := ""
+			if pair[1] != nil {
+				otherID = pair[1].BaasUserID
+			}
+			s.Friends.FriendGraphChanged(u, otherID)
+			return
+		}
 	}
 }
 
