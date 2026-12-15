@@ -167,6 +167,9 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case strings.Contains(host, "accounts.nintendo.com"):
 		s.naSvc().Handle(w, r, body)
+	case strings.HasPrefix(host, "api-") && strings.HasSuffix(host, ".znc.srv.nintendo.net"):
+		// The NEX SmartDeviceVoiceChat API (znc.go).
+		s.consoleSvc().ZncAPI(w, r, body)
 	case strings.HasSuffix(host, ".znc.srv.nintendo.net"):
 		// The voice-chat lobby page systemWeb opens (nso.go).
 		s.consoleSvc().ZncLobby(w, r, body)

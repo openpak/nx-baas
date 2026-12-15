@@ -11,6 +11,10 @@
 Generated from git history on 2026-09-15. `git log` stays the source
 of truth; this file is the readable summary.
 
+## v0.62.13 — 2026-12-15
+
+- Serve the NEX `SmartDeviceVoiceChat` API on `api-<env>.znc.srv.nintendo.net/v1/NX/*` (`getToken`, `joinRoom`, `activateRoom`, `ping`, `leaveRoom`, `deactivateRoom`, `changeChannel`, `setVoiceChatChannel`, `setRoomStatus`, `changeRoomStatus`) in `internal/services/znc.go`, fixing Switch error `2306-0524` (`Transport::NotFound` on HTTP 404) when creating a Splatoon 2 Private Battle with voice chat enabled.
+
 ## v0.62.10 — 2026-12-14
 
 - Drain the console, game API and optional plain HTTP listeners on SIGTERM and SIGINT with a six-second deadline.
