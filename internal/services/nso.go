@@ -43,8 +43,16 @@ import (
 	"nx-baas/internal/token"
 	"nx-baas/redact"
 	"path"
+	"strconv"
 	"strings"
 	"time"
+)
+
+const (
+	lobbyCookieName   = "openpak_lobby"
+	lobbyCookieIssuer = "https://web-lp1.znc.srv.nintendo.net"
+	lobbyCookieType   = "lobby_session"
+	lobbyCookieTTL    = 15 * time.Minute
 )
 
 func (s *Service) NSO(w http.ResponseWriter, r *http.Request, body []byte) {
@@ -117,24 +125,45 @@ func (s *Service) ZncLobby(w http.ResponseWriter, r *http.Request, body []byte) 
 		return
 	}
 	q := r.URL.Query()
-	log.Printf("[nso] znc lobby %s %s%s app_id=%q param=%q ua=%q auth=%t nsa_hdr=%t -> OpenPak voice chat lobby",
+	hasAuth := r.Header.Get("Authorization") != ""
+	hasNSA := r.Header.Get("Nintendo-Nsa-Id-Token") != ""
+	cookieSet := false
+	if (hasAuth || hasNSA) && s.Key != nil {
+		if account, pid, _ := s.lobbyIdentity(r); account != "" && pid != 0 {
+			if tok := s.mintLobbyCookie(pid); tok != "" {
+				http.SetCookie(w, &http.Cookie{
+					Name:     lobbyCookieName,
+					Value:    tok,
+					Path:     "/_openpak/",
+					MaxAge:   int(lobbyCookieTTL.Seconds()),
+					HttpOnly: true,
+					Secure:   r.TLS != nil || strings.EqualFold(r.URL.Scheme, "https"),
+					SameSite: http.SameSiteStrictMode,
+				})
+				cookieSet = true
+			}
+		}
+	}
+	log.Printf("[nso] znc lobby %s %s%s app_id=%q param=%q ua=%q auth=%t nsa_hdr=%t cookie_set=%t -> OpenPak voice chat lobby",
 		r.Method, httpx.HostOf(r), redact.Path(p), redact.IDs(q.Get("app_id")), redact.IDs(q.Get("param")), redact.IDs(r.UserAgent()),
-		r.Header.Get("Authorization") != "", r.Header.Get("Nintendo-Nsa-Id-Token") != "")
+		hasAuth, hasNSA, cookieSet)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	fmt.Fprint(w, lobbyPage)
 }
 
-// lobbyVoice is the lobby page's room lookup: the console's account from its NA or NSA id token,
-// then the website's answer for that account's game room, passed through unchanged
-// (200 room, 404 in no room). 401 when the console can't be named; 503 when the website
-// is not configured or unreachable.
+// lobbyVoice is the lobby page's room lookup: the console's account from its NA or NSA id token
+// (or the short-lived lobby session cookie minted from GET /lobby/), then the website's answer
+// for that account's game room, passed through unchanged (200 room, 404 in no room). 401 when
+// the console can't be named; 503 when the website is not configured, unreachable, or rejects
+// our internal key.
 func (s *Service) lobbyVoice(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	account := s.lobbyAccount(r)
+	account, _, reason := s.lobbyIdentity(r)
 	if account == "" {
-		log.Printf("[nso] lobby voice: 401 unknown console (auth=%t nsa_hdr=%t)",
-			r.Header.Get("Authorization") != "", r.Header.Get("Nintendo-Nsa-Id-Token") != "")
+		_, cookieErr := r.Cookie(lobbyCookieName)
+		log.Printf("[nso] lobby voice: 401 %s (auth=%t nsa_hdr=%t cookie=%t)",
+			reason, r.Header.Get("Authorization") != "", r.Header.Get("Nintendo-Nsa-Id-Token") != "", cookieErr == nil)
 		httpx.WriteJSON(w, 401, map[string]any{"status": 401, "title": "who is this console?"})
 		return
 	}
@@ -157,49 +186,116 @@ func (s *Service) lobbyVoice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		log.Printf("[nso] lobby voice: website rejected internal request (status=%d)", resp.StatusCode)
+		httpx.WriteJSON(w, 503, map[string]any{"status": 503, "title": "voice chat unavailable"})
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(resp.StatusCode)
 	io.Copy(w, io.LimitReader(resp.Body, 64<<10))
 }
 
-// lobbyAccount resolves the core account id for /_openpak/voice from either an NA id token
-// (via shopPrincipal) or a BAAS NSA id token (from window.nx.system.setNsaIdTokenAvailableCallback,
-// even when the BAAS user has no NaID recorded). Locked accounts are refused.
-func (s *Service) lobbyAccount(r *http.Request) string {
-	var pid uint64
-	if _, baasUser := s.shopPrincipal(r); baasUser != "" && s.Store != nil {
-		if u := s.Store.User(baasUser); u != nil {
-			pid = u.PID
-		}
+func (s *Service) mintLobbyCookie(pid uint64) string {
+	if s.Key == nil || pid == 0 {
+		return ""
 	}
-	if pid == 0 && s.Key != nil && s.Store != nil {
+	now := time.Now().Unix()
+	return token.SignJWT(
+		map[string]any{"alg": "RS256", "typ": "JWT", "kid": s.AccKid},
+		map[string]any{
+			"iss": lobbyCookieIssuer,
+			"sub": strconv.FormatUint(pid, 10),
+			"typ": lobbyCookieType,
+			"iat": now,
+			"exp": now + int64(lobbyCookieTTL.Seconds()),
+		},
+		s.Key,
+	)
+}
+
+// lobbyAccount resolves the core account id for /_openpak/voice from an NA id token,
+// a BAAS NSA id token, or the scoped lobby session cookie minted on GET /lobby/.
+// Locked accounts are refused.
+func (s *Service) lobbyAccount(r *http.Request) string {
+	account, _, _ := s.lobbyIdentity(r)
+	return account
+}
+
+func (s *Service) lobbyIdentity(r *http.Request) (account string, pid uint64, reason string) {
+	var baasUID string
+	sawCred := false
+	if s.Key != nil && s.Store != nil {
+		headerID := r.Header.Get("Nintendo-Account-Id")
 		for _, h := range []string{"Authorization", "Nintendo-Nsa-Id-Token"} {
 			raw := strings.TrimSpace(r.Header.Get(h))
 			raw = strings.TrimPrefix(raw, "Bearer ")
 			if raw == "" {
 				continue
 			}
+			sawCred = true
 			claims, err := token.ParseJWT(raw, &s.Key.PublicKey)
 			if err != nil {
-				continue
-			}
-			if httpx.Str(claims, "iss") != core.BaasIssuer || httpx.Str(claims, "typ") != "id_token" {
 				continue
 			}
 			exp, ok := claims["exp"].(float64)
 			if !ok || int64(exp) <= time.Now().Unix() {
 				continue
 			}
-			if u := s.Store.User(httpx.Str(claims, "sub")); u != nil && u.PID != 0 {
-				pid = u.PID
+			iss := httpx.Str(claims, "iss")
+			typ := httpx.Str(claims, "typ")
+			sub := httpx.Str(claims, "sub")
+			switch {
+			case iss == core.BaasIssuer && typ == "id_token":
+				if u := s.Store.User(sub); u != nil && u.PID != 0 {
+					if headerID != "" && u.NaID != "" && headerID != u.NaID {
+						return "", 0, "header_mismatch"
+					}
+					pid = u.PID
+					baasUID = u.ID
+				}
+			case iss == core.NaIssuer && typ == "" && sub != "":
+				if headerID != "" && headerID != sub {
+					return "", 0, "header_mismatch"
+				}
+				if p := s.Store.PIDForNA(sub); p != 0 {
+					pid = p
+					if u := s.Store.UserByPID(p); u != nil {
+						baasUID = u.ID
+					}
+				}
+			}
+			if pid != 0 {
 				break
 			}
 		}
 	}
-	if pid == 0 {
-		return ""
+	if pid == 0 && s.Key != nil {
+		if c, err := r.Cookie(lobbyCookieName); err == nil && c.Value != "" {
+			sawCred = true
+			if claims, err := token.ParseJWT(c.Value, &s.Key.PublicKey); err == nil {
+				exp, ok := claims["exp"].(float64)
+				if ok && int64(exp) > time.Now().Unix() &&
+					httpx.Str(claims, "iss") == lobbyCookieIssuer &&
+					httpx.Str(claims, "typ") == lobbyCookieType {
+					if p, err := strconv.ParseUint(httpx.Str(claims, "sub"), 10, 64); err == nil && p != 0 {
+						pid = p
+						if s.Store != nil {
+							if u := s.Store.UserByPID(p); u != nil {
+								baasUID = u.ID
+							}
+						}
+					}
+				}
+			}
+		}
 	}
-	account := ""
+	if pid == 0 {
+		if !sawCred {
+			return "", 0, "no_token"
+		}
+		return "", 0, "bad_token"
+	}
 	if s.Locks != nil && s.Locks.Src() != nil {
 		account = s.Locks.Src().AccountFor(pid)
 	}
@@ -208,10 +304,20 @@ func (s *Service) lobbyAccount(r *http.Request) string {
 			account = b.AccountFor(pid)
 		}
 	}
-	if account != "" && s.Locks != nil && s.Locks.AccountLock(account) != "" {
-		return ""
+	if account == "" && baasUID != "" {
+		if b, ok := s.Acct.(interface{ AccountForBaas(string) (string, bool) }); ok {
+			if a, ok := b.AccountForBaas(baasUID); ok {
+				account = a
+			}
+		}
 	}
-	return account
+	if account == "" {
+		return "", 0, "no_account"
+	}
+	if s.Locks != nil && s.Locks.AccountLock(account) != "" {
+		return "", 0, "locked"
+	}
+	return account, pid, ""
 }
 
 // nsoMembership tells the page whose membership it is showing. The status itself is the

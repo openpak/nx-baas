@@ -100,18 +100,27 @@
 (function () {
   // Switch web applets expose tokens under different window.nx namespaces depending on the
   // applet (ShareApplet/LobbyApplet use window.nx.system.setNsaIdTokenAvailableCallback(err, tok);
-  // Shop/Lhub use nx.shop / nx.lhub / nx.account). Probe every candidate namespace and keep
-  // listening so a late callback still loads the room even after an initial fallback check.
+  // Shop/Lhub use nx.shop / nx.lhub / nx.account). Probe priority namespaces first, then any
+  // other enumerable window.nx sub-objects, and keep listening so a late callback still loads
+  // the room even after an initial fallback timeout.
   var NX_SPACES = ['system', 'lobby', 'account', 'shop', 'ec', 'lhub'];
   function nxFindAll(name) {
     var out = [];
+    var seen = {};
     var nx = window.nx; if (!nx) { return out; }
-    for (var i = 0; i < NX_SPACES.length; i++) {
-      var o = nx[NX_SPACES[i]];
+    function checkSpace(k) {
+      if (seen[k]) { return; }
+      seen[k] = true;
+      var o;
+      try { o = nx[k]; } catch (e) { return; }
       if (o && typeof (o[name]) === 'function') {
-        out.push({ fn: o[name], self: o, where: 'nx.' + NX_SPACES[i] + '.' + name });
+        out.push({ fn: o[name], self: o, where: 'nx.' + k + '.' + name });
       }
     }
+    for (var i = 0; i < NX_SPACES.length; i++) { checkSpace(NX_SPACES[i]); }
+    try {
+      for (var k in nx) { checkSpace(k); }
+    } catch (e) {}
     if (typeof (nx[name]) === 'function') {
       out.push({ fn: nx[name], self: nx, where: 'nx.' + name });
     }
@@ -144,6 +153,19 @@
     }
     return nxToken(v.idToken || v.id_token || v.naIdToken || v.nsaIdToken || v.token || v.value || null);
   }
+  function safeDiagVal(v) {
+    if (v === null || v === undefined) { return String(v); }
+    if (nxToken(v)) { return '<jwt>'; }
+    if (typeof (v) === 'string') { return v.slice(0, 120); }
+    if (typeof (v) === 'number' || typeof (v) === 'boolean') { return v; }
+    if (v instanceof Error) { return String(v.message || v).slice(0, 120); }
+    try {
+      var s = JSON.stringify(v);
+      return s ? s.slice(0, 120) : typeof (v);
+    } catch (e) {
+      return String(v).slice(0, 120);
+    }
+  }
   function param(k) {
     var m = location.search.match(new RegExp('[?&]' + k + '=([^&]*)'));
     return m ? decodeURIComponent(m[1]) : '';
@@ -156,6 +178,7 @@
     try {
       fetch('/_openpak/voice_diag', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(o)
       });
@@ -178,6 +201,11 @@
   });
   $('done').focus();
 
+  function hideWaiting() {
+    $('waiting').textContent = '';
+    $('waiting').classList.add('hidden');
+  }
+
   function show(room) {
     if (!room || !room.code) {
       $('room').classList.add('hidden');
@@ -199,78 +227,88 @@
 
   var token = null;
   var timer = null;
+  var waitTimer = null;
   var lastStatus = 0;
-  function ask() {
+  var hasBridge = false;
+  var reqGen = 0;
+  function stop() { if (timer) { clearInterval(timer); timer = null; } }
+  function clearWaitTimer() { if (waitTimer) { clearTimeout(waitTimer); waitTimer = null; } }
+  function startPolling() {
+    if (!timer) { timer = setInterval(function () { ask(false); }, 5000); }
+  }
+  function ask(silentOn401) {
     if (param('demo')) { show({ code: 'KX7P2Q', title: 'splatoon-2', players: 4, in_voice: 2, max_members: 8 }); return; }
+    var gen = reqGen;
+    var sentToken = !!token;
     var headers = {};
     if (token) { headers['Authorization'] = 'Bearer ' + token; }
-    fetch('/_openpak/voice?app_id=' + encodeURIComponent(param('app_id')), { headers: headers, cache: 'no-store' })
+    fetch('/_openpak/voice?app_id=' + encodeURIComponent(param('app_id')), {
+      headers: headers,
+      cache: 'no-store',
+      credentials: 'same-origin'
+    })
       .then(function (r) {
+        if (gen !== reqGen) { return undefined; }
         if (r.status !== lastStatus) {
           lastStatus = r.status;
-          diag({ event: 'voice', status: r.status, has_token: !!token });
+          diag({ event: 'voice', status: r.status, has_token: sentToken, silent: !!silentOn401 });
         }
-        if (r.status === 401) { $('waiting').textContent = ''; stop(); return undefined; }
+        if (r.status === 401) {
+          stop();
+          if (!silentOn401 || sentToken) { hideWaiting(); }
+          return undefined;
+        }
+        clearWaitTimer();
+        startPolling();
         return r.ok ? r.json() : null;
       })
-      .then(function (room) { if (room !== undefined) { show(room); } })
-      .catch(function () { show(null); });
+      .then(function (room) { if (gen === reqGen && room !== undefined) { show(room); } })
+      .catch(function () { if (gen === reqGen && (!silentOn401 || sentToken)) { show(null); } });
   }
   function start() {
+    reqGen++;
     stop();
-    ask();
-    timer = setInterval(ask, 5000);
+    ask(false);
+    startPolling();
   }
-  function stop() { if (timer) { clearInterval(timer); timer = null; } }
 
   function acceptToken(where, raw) {
     var t = nxToken(raw);
     if (!t) { return false; }
     if (t === token) { return true; }
     token = t;
+    clearWaitTimer();
+    lastStatus = 0;
     diag({ event: 'token', where: where });
     start();
     return true;
   }
 
-  // Report available window.nx namespaces once (keys only, never token values).
-  // Use for..in because Switch WebKit exposes host bridge methods on prototypes.
-  (function reportBridge() {
-    var nx = window.nx;
-    if (!nx) { diag({ event: 'load', nx: false }); return; }
-    var spaces = {};
-    try {
-      for (var k in nx) {
-        var v = nx[k];
-        if (v && typeof (v) === 'object') {
-          var sub = [];
-          try { for (var m in v) { sub.push(m); if (sub.length >= 40) { break; } } } catch (e) {}
-          spaces[k] = sub;
-        } else {
-          spaces[k] = typeof (v);
-        }
-      }
-    } catch (e) {}
-    diag({ event: 'load', nx: true, spaces: spaces });
-  })();
-
   // 1. Primary Switch systemWeb NSA id token callback: (err, idToken) or (idToken).
   var nsaCbs = nxFindAll('setNsaIdTokenAvailableCallback');
   for (var i = 0; i < nsaCbs.length; i++) {
+    hasBridge = true;
     (function (f) {
       try {
         f.fn.call(f.self, function (a, b) {
-          if (!acceptToken(f.where, b)) { acceptToken(f.where, a); }
+          if (!acceptToken(f.where, b) && !acceptToken(f.where, a)) {
+            diag({ event: 'cb_err', where: f.where, a: safeDiagVal(a), b: safeDiagVal(b) });
+          }
         });
-      } catch (e) {}
+      } catch (e) {
+        diag({ event: 'cb_throw', where: f.where, err: safeDiagVal(e) });
+      }
     })(nsaCbs[i]);
   }
 
   // 2. NA/NSA token methods with multi-arity fallback (FW 22.5.0+ requestNaIdToken rejects 1 arg).
-  var methods = ['requestNaIdToken', 'ensureNaIdToken', 'loadCachedNaIdToken', 'requestNsaIdToken', 'getNsaIdToken'];
+  var methods = ['requestNaIdToken', 'ensureNaIdToken', 'loadCachedNaIdToken', 'requestNsaIdToken', 'getNsaIdToken', 'requestNaTokenForProfile'];
+  var methodHits = [];
   for (var m = 0; m < methods.length; m++) {
     var found = nxFindAll(methods[m]);
     for (var j = 0; j < found.length; j++) {
+      hasBridge = true;
+      methodHits.push(found[j].where);
       (function (f) {
         var CB = {};
         var tries = [[CB], [false, CB], [true, CB], [CB, CB], ['', CB], [{}, CB]];
@@ -296,9 +334,42 @@
     }
   }
 
-  // Fallback if no bridge answered within 3 s (desktop browser or applet without bridge).
+  // Report available window.nx namespaces once (keys only, never token values).
+  // Use for..in because Switch WebKit exposes host bridge methods on prototypes.
+  (function reportBridge() {
+    var nx = window.nx;
+    if (!nx) { diag({ event: 'load', nx: false, has_bridge: false }); return; }
+    var spaces = {};
+    try {
+      for (var k in nx) {
+        var v = nx[k];
+        if (v && typeof (v) === 'object') {
+          var sub = [];
+          try { for (var m in v) { sub.push(m); if (sub.length >= 40) { break; } } } catch (e) {}
+          spaces[k] = sub;
+        } else {
+          spaces[k] = typeof (v);
+        }
+      }
+    } catch (e) {}
+    diag({ event: 'load', nx: true, has_bridge: hasBridge, nsa_cbs: nsaCbs.length, methods: methodHits, spaces: spaces });
+  })();
+
+  // Probe immediately with same-origin credentials (works if GET /lobby/ carried a token header
+  // and minted a lobby session cookie). If no cookie auth exists:
+  // - With a bridge present, keep "Looking for your room…" visible for up to 20 s while waiting
+  //   for the Switch BAAS token callback, rather than wiping it on a premature 3 s 401.
+  // - Without any bridge, hide the waiting message immediately so only the phone steps show.
   // A token arriving later via callback still calls start() and shows the room.
-  setTimeout(function () { if (!token && !timer) { start(); } }, 3000);
+  ask(hasBridge);
+  if (hasBridge) {
+    waitTimer = setTimeout(function () {
+      if (!token && !timer) {
+        diag({ event: 'token_timeout', has_bridge: true });
+        hideWaiting();
+      }
+    }, 20000);
+  }
 })();
 </script>
 </body>

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	accountv1 "github.com/openpak/account-api/openpak/account/v1"
 	"nx-baas/internal/httpx"
 	"nx-baas/internal/penne"
 	"strings"
@@ -100,11 +101,102 @@ func TestZncLobbyVoiceAsksTheWebsiteForTheRoom(t *testing.T) {
 
 	// Lobby page probes window.nx.system.setNsaIdTokenAvailableCallback and reports bridge diagnostics.
 	page := hostReq(s, "web-lp1.znc.srv.nintendo.net", "GET", "/lobby/?app_id=0100F8F0000A2000", "", "")
-	if !strings.Contains(page.Body.String(), "setNsaIdTokenAvailableCallback") || !strings.Contains(page.Body.String(), "'system'") {
-		t.Errorf("lobby page missing systemWeb NSA token callback hook")
+	for _, want := range []string{"setNsaIdTokenAvailableCallback", "'system'", "credentials: 'same-origin'", "cb_err", "token_timeout"} {
+		if !strings.Contains(page.Body.String(), want) {
+			t.Errorf("lobby page missing %q", want)
+		}
 	}
 	if diagRec := hostReq(s, "web-lp1.znc.srv.nintendo.net", "POST", "/_openpak/voice_diag", "", `{"event":"load","nx":true}`); diagRec.Code != 204 {
 		t.Errorf("voice_diag = %d, want 204", diagRec.Code)
+	}
+}
+
+// TestZncLobbyCookieAndDownstreamErrors verifies that a token header on GET /lobby/
+// mints a scoped HttpOnly session cookie usable on /_openpak/voice (but not on BAAS),
+// that locked accounts are still refused when presenting the cookie, and that an internal
+// 401 from the website maps to 503 rather than clearing the console UI as a console 401.
+func TestZncLobbyCookieAndDownstreamErrors(t *testing.T) {
+	s := linkedServer(t)
+	fb := &fakeBans{status: map[string]accountv1.AccountStatus{}}
+	s.locks().Source = fb
+	webStatus := http.StatusOK
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if webStatus != http.StatusOK {
+			w.WriteHeader(webStatus)
+			return
+		}
+		w.Write([]byte(`{"code":"AAAH4H","in_voice":1}`))
+	}))
+	defer web.Close()
+	t.Setenv("WEBSITE_INTERNAL_URL", web.URL)
+	t.Setenv("WEBSITE_INTERNAL_KEY", "k")
+
+	u := s.Store.UserByPID(7)
+	nsaTok := s.baasSvc().IDToken(u, nil, "Kiiya", nil)
+
+	// Initial navigation carrying Nintendo-Nsa-Id-Token sets a scoped HttpOnly lobby cookie.
+	navReq := httptest.NewRequest("GET", "https://web-lp1.znc.srv.nintendo.net/lobby/?app_id=0100F8F0000A2000", nil)
+	navReq.Host = "web-lp1.znc.srv.nintendo.net"
+	navReq.Header.Set("Nintendo-Nsa-Id-Token", nsaTok)
+	navRec := httptest.NewRecorder()
+	s.ServeHTTP(navRec, navReq)
+	if navRec.Code != 200 {
+		t.Fatalf("GET /lobby/ = %d", navRec.Code)
+	}
+	var lobbyCookie *http.Cookie
+	for _, c := range navRec.Result().Cookies() {
+		if c.Name == "openpak_lobby" {
+			lobbyCookie = c
+			break
+		}
+	}
+	if lobbyCookie == nil {
+		t.Fatal("GET /lobby/ with NSA token did not set openpak_lobby cookie")
+	}
+	if !lobbyCookie.HttpOnly || !lobbyCookie.Secure || lobbyCookie.SameSite != http.SameSiteStrictMode || lobbyCookie.Path != "/_openpak/" {
+		t.Errorf("unexpected cookie attributes: %+v", lobbyCookie)
+	}
+
+	// Subsequent /_openpak/voice with cookie only (no Authorization header) succeeds.
+	voiceReq := httptest.NewRequest("GET", "https://web-lp1.znc.srv.nintendo.net/_openpak/voice?app_id=0100F8F0000A2000", nil)
+	voiceReq.Host = "web-lp1.znc.srv.nintendo.net"
+	voiceReq.AddCookie(lobbyCookie)
+	voiceRec := httptest.NewRecorder()
+	s.ServeHTTP(voiceRec, voiceReq)
+	if voiceRec.Code != 200 || !strings.Contains(voiceRec.Body.String(), "AAAH4H") {
+		t.Fatalf("voice with lobby cookie = %d %s", voiceRec.Code, voiceRec.Body.String())
+	}
+
+	// The lobby cookie JWT must never be spendable as a BAAS bearer, BAAS id_token, or ZNC token.
+	if _, ok := s.PIDForIDToken(lobbyCookie.Value); ok {
+		t.Fatal("lobby cookie JWT was accepted as a BAAS id_token")
+	}
+	baasReq := httptest.NewRequest("GET", "https://e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com/1.0.0/users/me", nil)
+	baasReq.Header.Set("Authorization", "Bearer "+lobbyCookie.Value)
+	if s.BearerUser(baasReq) != nil {
+		t.Fatal("lobby cookie JWT was accepted as a BAAS bearer token")
+	}
+	zncRec := hostReq(s, "api-lp1.znc.srv.nintendo.net", "POST", "/v1/NX/joinRoom", lobbyCookie.Value, `{"requestId":1,"parameter":{"sessionId":1}}`)
+	if !strings.Contains(zncRec.Body.String(), `"status":9403`) {
+		t.Fatalf("lobby cookie JWT accepted by ZNC API: %d %s", zncRec.Code, zncRec.Body.String())
+	}
+
+	// Internal 401 from the website maps to 503, not 401.
+	webStatus = http.StatusUnauthorized
+	misconfRec := httptest.NewRecorder()
+	s.ServeHTTP(misconfRec, voiceReq)
+	if misconfRec.Code != http.StatusServiceUnavailable {
+		t.Errorf("website 401 mapped to %d, want 503", misconfRec.Code)
+	}
+	webStatus = http.StatusOK
+
+	// Banning the account immediately revokes an already-issued lobby cookie.
+	fb.set(7, accountv1.AccountStatus_ACCOUNT_STATUS_BANNED)
+	s.locks().Forget(fb.AccountFor(7))
+	banRec := httptest.NewRecorder()
+	s.ServeHTTP(banRec, voiceReq)
+	if banRec.Code != http.StatusUnauthorized {
+		t.Errorf("banned account with lobby cookie = %d, want 401", banRec.Code)
 	}
 }
 

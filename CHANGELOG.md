@@ -11,6 +11,10 @@
 Generated from git history on 2026-09-15. `git log` stays the source
 of truth; this file is the readable summary.
 
+## v0.62.15 — 2026-12-15
+
+- Voice-chat lobby hardening (`assets/lobby.html`, `internal/services/nso.go`): dynamically scan all enumerable `window.nx` namespaces, report callback errors/timeouts to `/_openpak/voice_diag`, send `credentials: 'same-origin'` with a 20 s bridge-token wait window and stale-request guard instead of wiping `#waiting` on a premature 3 s `401`, mint a scoped 15-minute `HttpOnly`/`Secure`/`SameSite=Strict` `openpak_lobby` session cookie when `GET /lobby/` carries a verified token header (re-checking bans on every `/_openpak/voice` call), and map internal `website` `401`/`403` errors to `503`.
+
 ## v0.62.14 — 2026-12-15
 
 - Voice-chat lobby (`assets/lobby.html`, `internal/services/nso.go`): probe `window.nx.system.setNsaIdTokenAvailableCallback(err, token)` and multi-arity NA/NSA token bridge methods instead of stopping after a 1-arg `requestNaIdToken` failure, accept verified unexpired BAAS NSA `id_token`s (including users without `NaID` and raw `Nintendo-Nsa-Id-Token` headers) on `/_openpak/voice`, and add `POST /_openpak/voice_diag` bridge diagnostics so Switch Online Lounge displays active game voice rooms instead of silently clearing on 401.
