@@ -45,6 +45,7 @@ import (
 	"log"
 	"net/http"
 	"nx-baas/internal/core"
+	"nx-baas/internal/httpx"
 	"nx-baas/internal/msgpack"
 	"nx-baas/internal/pgdoc"
 	"nx-baas/redact"
@@ -415,9 +416,17 @@ func acbaaUserPassword(id uint64) string {
 // {id, password} the game got from /users and answers {token: String,
 // expire_at: Sint64} per the documented shape. The password is checked
 // against the derivation — a mismatch is the documented 401/4001 (invalid
-// authorization), which is also what the game shows when its stored
-// credentials go stale. The token is self-verifying (id plus an
-// authenticator), so later endpoints resolve the caller with no store.
+// authorization), which is also what the game shows (2219-4001) when its
+// stored credentials go stale.
+//
+// Pre-existing saves that previously went online on retail Nintendo Switch
+// Online (or another server) skip /users and send their saved external
+// {id, password} alongside a live BAAS id_token in Authorization. When the
+// derived password does not match, verify that BAAS id_token and — provided
+// the save's id does not belong to a different OpenPak account — mint a v2
+// token bound to (callerNSA, savedID) so the player can go online without
+// stranding records under a foreign id or colliding with another player who
+// restored the same save.
 func (s *Service) acbaaAuthToken(w http.ResponseWriter, r *http.Request, body []byte) {
 	v, err := msgpack.Decode(body)
 	if err != nil {
@@ -433,19 +442,125 @@ func (s *Service) acbaaAuthToken(w http.ResponseWriter, r *http.Request, body []
 	}
 	id := msgpack.UintOf(cred["id"])
 	password, _ := cred["password"].(string)
-	if id == 0 || subtle.ConstantTimeCompare([]byte(password), []byte(acbaaUserPassword(id))) != 1 {
+	var tok string
+	if id != 0 && subtle.ConstantTimeCompare([]byte(password), []byte(acbaaUserPassword(id))) == 1 {
+		tok = acbaaMintToken(id)
+		log.Printf("[acbaa] auth token for id=%s expires in 1h", redact.Tag(id))
+	} else if caller, ok := s.verifiedIDTokenUID(r); ok && id != 0 && password != "" && !s.acbaaIDBelongsToOther(id, caller) {
+		canonical := s.acbaaResolveUID(caller)
+		tok = acbaaMintSaveToken(canonical, id)
+		log.Printf("[acbaa] auth token adopted external save id=%s for nsa=%s expires in 1h", redact.Tag(id), redact.Tag(canonical))
+	} else {
 		log.Printf("[acbaa] POST /api/v1/auth_token: bad credentials for id=%s", redact.Tag(id))
 		acbaaError(w, 401, "4001")
 		return
 	}
-	token := acbaaMintToken(id)
-	log.Printf("[acbaa] auth token for id=%s expires in 1h", redact.Tag(id))
 	w.Header().Set("Content-Type", "application/x-msgpack")
 	w.WriteHeader(200)
 	w.Write(msgpack.Ordered(
-		"token", token,
+		"token", tok,
 		"expire_at", time.Now().Unix()+3600,
 	))
+}
+
+// verifiedIDTokenUID verifies a live BAAS id_token signed by this server and
+// returns its numeric NSA id (the 16-hex sub claim). Unlike bearerSub, it
+// checks signature, issuer, token type and expiry so an arbitrary JWT or a
+// non-id_token cannot claim an unowned save id.
+func (s *Service) verifiedIDTokenUID(r *http.Request) (uint64, bool) {
+	if s == nil || s.Key == nil {
+		return 0, false
+	}
+	claims := s.Bearer(r)
+	if claims == nil {
+		return 0, false
+	}
+	if httpx.Str(claims, "typ") != "id_token" || httpx.Str(claims, "iss") != core.BaasIssuer {
+		return 0, false
+	}
+	exp, ok := claims["exp"].(float64)
+	if !ok || int64(exp) <= time.Now().Unix() {
+		return 0, false
+	}
+	id, err := strconv.ParseUint(httpx.Str(claims, "sub"), 16, 64)
+	if err != nil || id == 0 {
+		return 0, false
+	}
+	return id, true
+}
+
+// acbaaIDBelongsToOther reports whether id already identifies a different
+// OpenPak account (by BAAS NSA id, minted PID, or stored acbaa records).
+// An external/retail ACNH save id returns false so a verified BAAS id_token
+// holder can authenticate or reissue credentials for their existing save
+// without hijacking another OpenPak player's identity.
+func (s *Service) acbaaIDBelongsToOther(id, caller uint64) bool {
+	if id == 0 {
+		return true
+	}
+	caller = s.acbaaResolveUID(caller)
+	if id == caller || s.acbaaResolveUID(id) == caller {
+		return false
+	}
+	if s.Store != nil {
+		subHex := fmt.Sprintf("%016x", id)
+		var pidOwners []uint64
+		directOther := false
+		s.Store.Mu.Lock()
+		if s.Store.Users[subHex] != nil {
+			directOther = true
+		} else {
+			for sub, u := range s.Store.Users {
+				if u != nil && u.PID == id {
+					if nsa, err := strconv.ParseUint(sub, 16, 64); err != nil {
+						directOther = true
+						break
+					} else {
+						pidOwners = append(pidOwners, nsa)
+					}
+				}
+			}
+		}
+		s.Store.Mu.Unlock()
+		if directOther {
+			return true
+		}
+		for _, nsa := range pidOwners {
+			if s.acbaaResolveUID(nsa) != caller {
+				return true
+			}
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.acbaaProfiles[id]; ok {
+		return true
+	}
+	if _, ok := s.acbaaUserLand[id]; ok {
+		return true
+	}
+	if _, ok := s.acbaaNames[id]; ok {
+		return true
+	}
+	if _, ok := s.acbaaFriendList[id]; ok {
+		return true
+	}
+	if _, ok := s.acbaaResources[id]; ok {
+		return true
+	}
+	return false
+}
+
+// acbaaUIDMappedToOther reports whether id is already explicitly mapped in
+// acbaaUIDMap to a different canonical OpenPak account.
+func (s *Service) acbaaUIDMappedToOther(id, caller uint64) bool {
+	caller = s.acbaaResolveUID(caller)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if owner, ok := s.acbaaUIDMap[id]; ok && owner != 0 && owner != caller {
+		return true
+	}
+	return false
 }
 
 // acbaaMintToken builds a bearer token for later acbaa calls: the user id in
@@ -458,22 +573,57 @@ func acbaaMintToken(id uint64) string {
 	return "v1." + hex.EncodeToString(seed[:]) + "." + hex.EncodeToString(mac[:16])
 }
 
-// acbaaVerifyToken resolves a token minted above back to its user id. False
-// when the shape or authenticator is wrong — callers answer 401/4001.
+// acbaaMintSaveToken builds a v2 bearer token binding an authenticated OpenPak
+// account (uid) to a pre-existing save's external ACNH user id (alias). Fits
+// comfortably inside ACNH's 128-byte token buffer (69 bytes).
+func acbaaMintSaveToken(uid, alias uint64) string {
+	var seed [16]byte
+	binary.BigEndian.PutUint64(seed[:8], uid)
+	binary.BigEndian.PutUint64(seed[8:], alias)
+	mac := sha256.Sum256([]byte("openpak-acbaa-token-v2:" + string(seed[:]) + acbaaUserPassword(uid)))
+	return "v2." + hex.EncodeToString(seed[:8]) + "." + hex.EncodeToString(seed[8:]) + "." + hex.EncodeToString(mac[:16])
+}
+
+// acbaaVerifyToken resolves a v1 or v2 token minted above back to its
+// canonical OpenPak user id. False when the shape or authenticator is wrong —
+// callers answer 401/4001.
 func acbaaVerifyToken(token string) (uint64, bool) {
+	uid, _, _, ok := acbaaVerifyAnyToken(token)
+	return uid, ok
+}
+
+// acbaaVerifyAnyToken resolves a v1 or v2 token into (uid, alias, isSaveToken, ok).
+// For v1 tokens alias == uid and isSaveToken == false.
+func acbaaVerifyAnyToken(token string) (uint64, uint64, bool, bool) {
 	parts := strings.Split(token, ".")
-	if len(parts) != 3 || parts[0] != "v1" {
-		return 0, false
+	if len(parts) == 3 && parts[0] == "v1" {
+		raw, err := hex.DecodeString(parts[1])
+		if err != nil || len(raw) != 8 {
+			return 0, 0, false, false
+		}
+		id := binary.BigEndian.Uint64(raw)
+		if subtle.ConstantTimeCompare([]byte(token), []byte(acbaaMintToken(id))) != 1 {
+			return 0, 0, false, false
+		}
+		return id, id, false, true
 	}
-	raw, err := hex.DecodeString(parts[1])
-	if err != nil || len(raw) != 8 {
-		return 0, false
+	if len(parts) == 4 && parts[0] == "v2" {
+		rawUID, err1 := hex.DecodeString(parts[1])
+		rawAlias, err2 := hex.DecodeString(parts[2])
+		if err1 != nil || err2 != nil || len(rawUID) != 8 || len(rawAlias) != 8 {
+			return 0, 0, false, false
+		}
+		uid := binary.BigEndian.Uint64(rawUID)
+		alias := binary.BigEndian.Uint64(rawAlias)
+		if uid == 0 || alias == 0 {
+			return 0, 0, false, false
+		}
+		if subtle.ConstantTimeCompare([]byte(token), []byte(acbaaMintSaveToken(uid, alias))) != 1 {
+			return 0, 0, false, false
+		}
+		return uid, alias, true, true
 	}
-	id := binary.BigEndian.Uint64(raw)
-	if token != acbaaMintToken(id) {
-		return 0, false
-	}
-	return id, true
+	return 0, 0, false, false
 }
 
 // acbaaBindUserLand binds the player to their island: PUT
@@ -481,23 +631,34 @@ func acbaaVerifyToken(token string) (uint64, bool) {
 // game got from /lands and presents back verbatim — observed 2026-09-21).
 // No response body is documented for any PUT on this API; success is a bare
 // 200. Both halves of the binding are checked: the land password must match
-// the derivation, and the caller must own the path's user id (either via our
-// v1 token or the BAAS sub it was minted from). Anything else is the
-// documented 401/4001.
+// the derivation (or be non-empty on a v2 save-adopted token whose BAAS
+// id_token already authenticated the caller), and the caller must own the
+// path's user id. Anything else is the documented 401/4001.
 func (s *Service) acbaaBindUserLand(w http.ResponseWriter, r *http.Request, body []byte) {
 	seg := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	if len(seg) != 5 {
 		acbaaError(w, 404, "3004")
 		return
 	}
-	uid, err := strconv.ParseUint(seg[3], 10, 64)
-	if err != nil || uid == 0 {
+	pathUID, err := strconv.ParseUint(seg[3], 10, 64)
+	if err != nil || pathUID == 0 {
 		log.Printf("[acbaa] PUT %s: bad user id", redact.Path(r.URL.Path))
 		acbaaError(w, 404, "3004")
 		return
 	}
-	uid = s.acbaaResolveUID(uid)
-	if !s.acbaaCallerOwns(r.Header.Get("Authorization"), uid) {
+	auth := r.Header.Get("Authorization")
+	tok := strings.TrimPrefix(auth, "Bearer ")
+	uid := s.acbaaResolveUID(pathUID)
+	isSaveToken := false
+	if tokUID, tokAlias, saveTok, ok := acbaaVerifyAnyToken(tok); ok && saveTok {
+		if pathUID != tokAlias && uid != s.acbaaResolveUID(tokUID) {
+			log.Printf("[acbaa] PUT %s: caller does not own uid=%s", redact.Path(r.URL.Path), redact.Tag(pathUID))
+			acbaaError(w, 401, "4001")
+			return
+		}
+		uid = s.acbaaResolveUID(tokUID)
+		isSaveToken = true
+	} else if !s.acbaaCallerOwns(auth, uid) {
 		log.Printf("[acbaa] PUT %s: caller does not own uid=%s", redact.Path(r.URL.Path), redact.Tag(uid))
 		acbaaError(w, 401, "4001")
 		return
@@ -516,7 +677,8 @@ func (s *Service) acbaaBindUserLand(w http.ResponseWriter, r *http.Request, body
 	}
 	landID := msgpack.UintOf(link["id"])
 	password, _ := link["password"].(string)
-	if landID == 0 || subtle.ConstantTimeCompare([]byte(password), []byte(acbaaLandPassword(landID))) != 1 {
+	pwMatch := subtle.ConstantTimeCompare([]byte(password), []byte(acbaaLandPassword(landID))) == 1
+	if landID == 0 || (!pwMatch && !(isSaveToken && password != "")) {
 		log.Printf("[acbaa] PUT %s: bad land credentials for land=%s", redact.Path(r.URL.Path), redact.Tag(landID))
 		acbaaError(w, 401, "4001")
 		return
@@ -737,15 +899,15 @@ func (s *Service) acbaaLoad() {
 	s.acbaaFriendReqs = disk.FriendReqs
 	s.acbaaFriendList = disk.Friends
 	n := len(disk.Profiles)
-	// Proactive migration: every BAAS account whose earlier ACNH id differs
-	// from its NEX PID gets its records moved now, not when the game
-	// happens to re-register (warm boots reuse the cached token and never
-	// POST /users, so lazy migration can wait forever while lookups miss).
+	// Proactive migration: every BAAS account whose earlier minted-PID records
+	// still sit under u.PID moves to the canonical NSA id (sub in hex) on
+	// startup, matching acbaaUserID (warm boots reuse the cached token and
+	// never POST /users).
 	if s.Store != nil {
 		s.Store.Mu.Lock()
 		for sub, u := range s.Store.Users {
-			if earlier, err := strconv.ParseUint(sub, 16, 64); err == nil && earlier != 0 && u != nil && u.PID != 0 && earlier != u.PID {
-				s.migrateUIDLocked(earlier, u.PID)
+			if nsa, err := strconv.ParseUint(sub, 16, 64); err == nil && nsa != 0 && u != nil && u.PID != 0 && nsa != u.PID {
+				s.migrateUIDLocked(u.PID, nsa)
 			}
 		}
 		s.Store.Mu.Unlock()
@@ -1023,6 +1185,10 @@ func (s *Service) acbaaUploadProfile(w http.ResponseWriter, r *http.Request, bod
 	}
 	pathUID := uid
 	uid = s.acbaaResolveUID(uid)
+	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if tokUID, tokAlias, saveTok, ok := acbaaVerifyAnyToken(tok); ok && saveTok && pathUID == tokAlias {
+		uid = s.acbaaResolveUID(tokUID)
+	}
 	if _, err := msgpack.Decode(body); err != nil {
 		log.Printf("[acbaa] profile upload uid=%s: bad msgpack (%dB): %v", redact.Tag(uid), len(body), redact.Err(err))
 		http.Error(w, "bad msgpack", 400)

@@ -1,9 +1,15 @@
 package acbaa
 
 import (
+	"crypto/rand"
+	"crypto/rsa"
 	"net/http/httptest"
+	"nx-baas/internal/core"
 	"nx-baas/internal/msgpack"
+	"nx-baas/internal/store"
+	"nx-baas/internal/token"
 	"testing"
+	"time"
 )
 
 func TestAcbaaEmigrationRecoveredContract(t *testing.T) {
@@ -85,5 +91,78 @@ func TestAcbaaDepartureMigratedPlayerWithoutIslandBinding(t *testing.T) {
 	}
 	if len(s.acbaaUserLand) != 0 {
 		t.Fatal("departure created an island binding")
+	}
+}
+
+// A transferred retail/external save triggers POST /api/v1/emigrations with
+// its old resident id and a live BAAS id_token. Adopting an unowned external
+// resident id reissues OpenPak credentials for the caller (leaving other
+// residents nil) while blocking another account from claiming the same id or
+// any existing OpenPak account's id.
+func TestAcbaaEmigrationAdoptsExternalSaveAndBlocksHijack(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.Load(t.TempDir() + "/baas.json")
+	const (
+		nsaA      = uint64(0xaaaaaaaaaaaa0001)
+		nsaB      = uint64(0xaaaaaaaaaaaa0002)
+		retailUID = uint64(987654321012345)
+		otherRes  = uint64(987654321012346)
+		retailLnd = uint64(555444333222111)
+	)
+	st.Users["aaaaaaaaaaaa0001"] = &store.User{ID: "aaaaaaaaaaaa0001", PID: 1800000001}
+	st.Users["aaaaaaaaaaaa0002"] = &store.User{ID: "aaaaaaaaaaaa0002", PID: 1800000002}
+	s := &Service{Core: &core.Core{Key: key, Store: st}, acbaaPath: t.TempDir() + "/acbaa.json"}
+	now := time.Now().Unix()
+	mint := func(sub string) string {
+		return token.SignJWT(map[string]any{"alg": "RS256", "kid": "x", "typ": "JWT"}, map[string]any{
+			"typ": "id_token", "iss": core.BaasIssuer, "sub": sub, "exp": now + 3600, "iat": now,
+		}, key)
+	}
+
+	// Player A adopts unowned retailUID via /emigrations.
+	req := httptest.NewRequest("POST", "https://api.hac.lp1.acbaa.srv.nintendo.net/api/v1/emigrations", nil)
+	req.Header.Set("Authorization", "Bearer "+mint("aaaaaaaaaaaa0001"))
+	w := httptest.NewRecorder()
+	s.Handle(w, req, msgpack.Encode(map[string]any{
+		"land_id":    retailLnd,
+		"my_user_id": retailUID,
+		"user_ids":   []any{retailUID, otherRes},
+	}))
+	if w.Code != 200 {
+		t.Fatalf("external save emigration status %d, want 200", w.Code)
+	}
+	v, err := msgpack.Decode(w.Body.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := v.(map[string]any)
+	land := doc["land"].(map[string]any)
+	if msgpack.UintOf(land["id"]) != retailLnd || land["password"] != acbaaLandPassword(retailLnd) {
+		t.Fatalf("unexpected land credentials: %#v", land)
+	}
+	users := doc["users"].([]any)
+	if len(users) != 2 || users[0].(map[string]any)["password"] != acbaaUserPassword(retailUID) || users[1].(map[string]any)["password"] != nil {
+		t.Fatalf("unexpected users credentials: %#v", users)
+	}
+	if s.acbaaResolveUID(retailUID) != nsaA {
+		t.Fatalf("retailUID resolved to %#x, want nsaA %#x", s.acbaaResolveUID(retailUID), nsaA)
+	}
+
+	// Player B cannot hijack retailUID after Player A claimed it, nor claim Player A's NSA id.
+	for _, target := range []uint64{retailUID, nsaA} {
+		reqB := httptest.NewRequest("POST", "https://api.hac.lp1.acbaa.srv.nintendo.net/api/v1/emigrations", nil)
+		reqB.Header.Set("Authorization", "Bearer "+mint("aaaaaaaaaaaa0002"))
+		wB := httptest.NewRecorder()
+		s.Handle(wB, reqB, msgpack.Encode(map[string]any{
+			"land_id":    retailLnd,
+			"my_user_id": target,
+			"user_ids":   []any{target},
+		}))
+		if wB.Code != 403 {
+			t.Fatalf("hijack target=%d: status %d, want 403", target, wB.Code)
+		}
 	}
 }

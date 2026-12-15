@@ -3,25 +3,21 @@ package acbaa
 import (
 	"log"
 	"net/http"
-	"nx-baas/internal/httpx"
 	"nx-baas/internal/msgpack"
-	"strconv"
+	"nx-baas/redact"
 	"strings"
-	"time"
 )
 
 // Recovered from matching ACNH main FF1D1C05670DB6021C85B624A710B963:
 // request 006a9800, response 006a9ca0, user parser 006a9e50 (Ghidra VA).
 // This exchanges existing island/resident credentials; it does not move saves.
 func (s *Service) acbaaEmigration(w http.ResponseWriter, r *http.Request, body []byte) {
-	caller, valid := acbaaVerifyToken(strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
-	if !valid && s.Key != nil {
-		claims := s.Bearer(r)
-		exp, _ := claims["exp"].(float64)
-		if claims != nil && int64(exp) > time.Now().Unix() {
-			caller, _ = strconv.ParseUint(httpx.Str(claims, "sub"), 16, 64)
-			valid = caller != 0
-		}
+	tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	caller, tokAlias, _, valid := acbaaVerifyAnyToken(tok)
+	fromIDToken := false
+	if !valid {
+		caller, valid = s.verifiedIDTokenUID(r)
+		fromIDToken = valid
 	}
 	if !valid || caller == 0 {
 		acbaaError(w, 401, "4001")
@@ -41,10 +37,22 @@ func (s *Service) acbaaEmigration(w http.ResponseWriter, r *http.Request, body [
 		return
 	}
 	caller = s.acbaaResolveUID(caller)
-	if s.acbaaResolveUID(myUser) != caller {
-		log.Printf("[acbaa] departure refused: player identity does not match authenticated account")
-		acbaaError(w, 403, "4001")
-		return
+	if s.acbaaResolveUID(myUser) != caller && !(tokAlias != 0 && tokAlias == myUser) {
+		if !fromIDToken || s.acbaaIDBelongsToOther(myUser, caller) || s.acbaaUIDMappedToOther(myUser, caller) {
+			log.Printf("[acbaa] departure refused: player identity does not match authenticated account")
+			acbaaError(w, 403, "4001")
+			return
+		}
+		// Adopt an unowned external/retail save resident id for this
+		// verified OpenPak account so reissued credentials stay bound to it.
+		s.mu.Lock()
+		if s.acbaaUIDMap == nil {
+			s.acbaaUIDMap = map[uint64]uint64{}
+		}
+		s.acbaaUIDMap[myUser] = caller
+		s.acbaaSaveLocked()
+		s.mu.Unlock()
+		log.Printf("[acbaa] departure adopted external save id=%s for nsa=%s", redact.Tag(myUser), redact.Tag(caller))
 	}
 	users := make([]any, 0, len(ids))
 	seen := map[uint64]bool{}
@@ -59,7 +67,7 @@ func (s *Service) acbaaEmigration(w http.ResponseWriter, r *http.Request, body [
 		// The recovered parser explicitly accepts a nil password and removes
 		// that entry from the resident output; preserve the requested ID.
 		var password any
-		if s.acbaaResolveUID(id) == caller {
+		if s.acbaaResolveUID(id) == caller || (id == myUser && tokAlias == myUser) {
 			password = acbaaUserPassword(id)
 		}
 		users = append(users, map[string]any{"id": id, "password": password})

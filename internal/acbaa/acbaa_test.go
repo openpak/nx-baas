@@ -930,3 +930,159 @@ func TestAcbaaMintedPIDMovesBackToNSA(t *testing.T) {
 		t.Fatalf("nsa's friend list = %v", got)
 	}
 }
+
+// A pre-existing save that previously went online on retail NSO carries
+// external {user_id, user_password, land_id, land_password} alongside a live
+// OpenPak BAAS id_token. auth_token adopts it via a v2 token bound to the
+// caller's OpenPak NSA id so bind/profile/friends succeed without 2219-4001,
+// two players restoring the same save stay isolated, and no caller can claim
+// another OpenPak account's id.
+func TestAcbaaAuthTokenAdoptsExternalSaveWithVerifiedIDToken(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := store.Load(t.TempDir() + "/baas.json")
+	const (
+		nsaA    = uint64(0xaaaaaaaaaaaa0001)
+		nsaB    = uint64(0xaaaaaaaaaaaa0002)
+		saveUID = uint64(987654321012345)
+		saveLnd = uint64(555444333222111)
+	)
+	st.Users["aaaaaaaaaaaa0001"] = &store.User{ID: "aaaaaaaaaaaa0001", PID: 1800000001}
+	st.Users["aaaaaaaaaaaa0002"] = &store.User{ID: "aaaaaaaaaaaa0002", PID: 1800000002}
+	s := &Service{Core: &core.Core{Key: key, Store: st}, acbaaPath: t.TempDir() + "/acbaa.json"}
+	now := time.Now().Unix()
+	mintIDTok := func(sub, typ string, exp int64) string {
+		return token.SignJWT(map[string]any{"alg": "RS256", "kid": "x", "typ": "JWT"}, map[string]any{
+			"typ": typ, "iss": core.BaasIssuer, "sub": sub, "exp": exp, "iat": now,
+		}, key)
+	}
+	tokA := mintIDTok("aaaaaaaaaaaa0001", "id_token", now+3600)
+	tokB := mintIDTok("aaaaaaaaaaaa0002", "id_token", now+3600)
+
+	// 1) Retail save auth_token with verified BAAS id_token succeeds and fits
+	// inside ACNH's 128-byte token buffer.
+	req := httptest.NewRequest("POST", "https://api.hac.lp1.acbaa.srv.nintendo.net/api/v1/auth_token",
+		bytes.NewReader(msgpack.Ordered("id", saveUID, "password", "retail-nintendo-pw")))
+	req.Header.Set("Authorization", "Bearer "+tokA)
+	w := httptest.NewRecorder()
+	serve(s, w, req)
+	if w.Code != 200 {
+		t.Fatalf("external save auth_token status %d, want 200 (body=%x)", w.Code, w.Body.Bytes())
+	}
+	v, err := msgpack.Decode(w.Body.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	authTokA, _ := v.(map[string]any)["token"].(string)
+	if !strings.HasPrefix(authTokA, "v2.") || len(authTokA) >= 128 {
+		t.Fatalf("unexpected v2 token len=%d tok=%q", len(authTokA), authTokA)
+	}
+	if got := acbaaBearerID("Bearer " + authTokA); got != nsaA {
+		t.Fatalf("bearer id = %#x, want canonical nsaA %#x", got, nsaA)
+	}
+
+	// 2) Land bind and profile upload using the save's path id + retail land
+	// password succeed and record state under canonical nsaA.
+	bind := httptest.NewRequest("PUT", "https://api.hac.lp1.acbaa.srv.nintendo.net/api/v1/users/"+strconv.FormatUint(saveUID, 10)+"/land",
+		bytes.NewReader(msgpack.Ordered("id", saveLnd, "password", "retail-land-pw")))
+	bind.Header.Set("Authorization", "Bearer "+authTokA)
+	wBind := httptest.NewRecorder()
+	serve(s, wBind, bind)
+	if wBind.Code != 200 {
+		t.Fatalf("external save land bind status %d, want 200", wBind.Code)
+	}
+	if s.acbaaUserLand[nsaA] != saveLnd {
+		t.Fatalf("user_land[nsaA] = %d, want %d", s.acbaaUserLand[nsaA], saveLnd)
+	}
+
+	up := httptest.NewRequest("PUT", "https://api.hac.lp1.acbaa.srv.nintendo.net/api/v1/users/"+strconv.FormatUint(saveUID, 10)+"/profile",
+		bytes.NewReader([]byte("\x81\xa4name\xa7hansolo")))
+	up.Header.Set("Authorization", "Bearer "+authTokA)
+	wUp := httptest.NewRecorder()
+	serve(s, wUp, up)
+	if wUp.Code != 200 {
+		t.Fatalf("external save profile upload status %d, want 200", wUp.Code)
+	}
+	upResp, _ := msgpack.Decode(wUp.Body.Bytes())
+	if msgpack.UintOf(upResp.(map[string]any)["id"]) != saveUID {
+		t.Fatalf("profile upload echo id = %#v, want %d", upResp, saveUID)
+	}
+	if s.acbaaProfileSHA(nsaA) == "" {
+		t.Fatalf("profile not stored under canonical nsaA")
+	}
+
+	// 3) A second player restoring the exact same retail save also gets their
+	// own isolated v2 token under nsaB without clobbering nsaA.
+	reqB := httptest.NewRequest("POST", "https://api.hac.lp1.acbaa.srv.nintendo.net/api/v1/auth_token",
+		bytes.NewReader(msgpack.Ordered("id", saveUID, "password", "retail-nintendo-pw")))
+	reqB.Header.Set("Authorization", "Bearer "+tokB)
+	wB := httptest.NewRecorder()
+	serve(s, wB, reqB)
+	if wB.Code != 200 {
+		t.Fatalf("second player shared retail save status %d, want 200", wB.Code)
+	}
+	vB, _ := msgpack.Decode(wB.Body.Bytes())
+	authTokB, _ := vB.(map[string]any)["token"].(string)
+	if got := acbaaBearerID("Bearer " + authTokB); got != nsaB {
+		t.Fatalf("second player bearer id = %#x, want nsaB %#x", got, nsaB)
+	}
+
+	// 4) Security refusals: claiming another OpenPak user's NSA id or PID,
+	// expired token, wrong token typ, or empty password must still return 401/4001.
+	for _, tc := range []struct {
+		name string
+		id   uint64
+		pw   string
+		auth string
+	}{
+		{"other OpenPak NSA id", nsaB, "wrong", "Bearer " + tokA},
+		{"other OpenPak PID", 1800000002, "wrong", "Bearer " + tokA},
+		{"expired id_token", saveUID, "retail-pw", "Bearer " + mintIDTok("aaaaaaaaaaaa0001", "id_token", now-10)},
+		{"access token not id_token", saveUID, "retail-pw", "Bearer " + mintIDTok("aaaaaaaaaaaa0001", "token", now+3600)},
+		{"empty password", saveUID, "", "Bearer " + tokA},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest("POST", "https://api.hac.lp1.acbaa.srv.nintendo.net/api/v1/auth_token",
+				bytes.NewReader(msgpack.Ordered("id", tc.id, "password", tc.pw)))
+			r.Header.Set("Authorization", tc.auth)
+			rw := httptest.NewRecorder()
+			serve(s, rw, r)
+			if rw.Code != 401 {
+				t.Fatalf("status %d, want 401", rw.Code)
+			}
+		})
+	}
+}
+
+// acbaaLoad must migrate earlier minted-PID records toward the canonical NSA
+// id (matching acbaaUserID), never backwards from NSA id to minted PID.
+func TestAcbaaLoadMigratesMintedPIDToNSA(t *testing.T) {
+	path := t.TempDir() + "/acbaa.json"
+	const nsa, minted = uint64(0xaaaaaaaaaaaa0001), uint64(1800000042)
+	s1 := &Service{
+		Core:          &core.Core{},
+		acbaaPath:     path,
+		acbaaProfiles: map[uint64]acbaaProfile{minted: {SHA: "abc", Size: 10}},
+		acbaaUserLand: map[uint64]uint64{minted: 99},
+	}
+	s1.mu.Lock()
+	s1.acbaaSaveLocked()
+	s1.mu.Unlock()
+
+	st := store.Load(t.TempDir() + "/baas.json")
+	st.Users["aaaaaaaaaaaa0001"] = &store.User{ID: "aaaaaaaaaaaa0001", PID: minted}
+	s2 := &Service{Core: &core.Core{Store: st}, acbaaPath: path}
+	s2.acbaaLoad()
+
+	if s2.acbaaResolveUID(nsa) != nsa {
+		t.Fatalf("acbaaLoad resolved nsa %#x -> %#x, want canonical nsa", nsa, s2.acbaaResolveUID(nsa))
+	}
+	if s2.acbaaResolveUID(minted) != nsa {
+		t.Fatalf("acbaaLoad resolved minted %d -> %#x, want nsa %#x", minted, s2.acbaaResolveUID(minted), nsa)
+	}
+	if s2.acbaaProfileSHA(nsa) != "abc" || s2.acbaaUserLand[nsa] != 99 {
+		t.Fatalf("records did not land under canonical nsa: profiles=%#v land=%#v", s2.acbaaProfiles, s2.acbaaUserLand)
+	}
+}
