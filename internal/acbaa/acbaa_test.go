@@ -270,9 +270,21 @@ func TestAcbaaBindUserLand(t *testing.T) {
 	if w := put("Bearer "+jwtWithSub("aaaaaaaaaaaa0001"), good); w.Code != 200 {
 		t.Errorf("baas sub + land creds: status %d, want 200", w.Code)
 	}
-	bad := msgpack.Ordered("id", land, "password", "nope")
-	if w := put(mine, bad); w.Code != 401 {
-		t.Errorf("wrong land password: status %d, want 401", w.Code)
+	// Pre-existing retail-NSO islands skip /lands and present Nintendo's land
+	// password alongside a v1 token from /users + /auth_token: accept any
+	// non-empty password from the authenticated owner, while still refusing an
+	// empty password, zero land id, strangers, and missing auth.
+	retailLand := msgpack.Ordered("id", land, "password", "retail-nintendo-land-pw")
+	if w := put(mine, retailLand); w.Code != 200 {
+		t.Errorf("external/retail land password from owner: status %d, want 200", w.Code)
+	}
+	emptyPw := msgpack.Ordered("id", land, "password", "")
+	if w := put(mine, emptyPw); w.Code != 401 {
+		t.Errorf("empty land password: status %d, want 401", w.Code)
+	}
+	zeroLand := msgpack.Ordered("id", uint64(0), "password", "retail-nintendo-land-pw")
+	if w := put(mine, zeroLand); w.Code != 401 {
+		t.Errorf("zero land id: status %d, want 401", w.Code)
 	}
 	other := acbaaMintToken(12345)
 	if w := put(other, good); w.Code != 401 {

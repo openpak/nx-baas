@@ -630,10 +630,13 @@ func acbaaVerifyAnyToken(token string) (uint64, uint64, bool, bool) {
 // /api/v1/users/<uid>/land takes the land's {id, password} (the pair the
 // game got from /lands and presents back verbatim — observed 2026-09-21).
 // No response body is documented for any PUT on this API; success is a bare
-// 200. Both halves of the binding are checked: the land password must match
-// the derivation (or be non-empty on a v2 save-adopted token whose BAAS
-// id_token already authenticated the caller), and the caller must own the
-// path's user id. Anything else is the documented 401/4001.
+// 200. The caller must own the path's user id (via v1/v2 token or BAAS JWT),
+// and the body must carry a non-zero land id and non-empty password.
+// Pre-existing Switch saves whose island previously went online on retail NSO
+// skip POST /api/v1/lands (retaining Nintendo's land password) while calling
+// POST /api/v1/users + POST /api/v1/auth_token (minting a v1 token), so any
+// non-empty land password from an authenticated owner is accepted rather than
+// requiring OpenPak's derived land password. Anything else is 401/4001.
 func (s *Service) acbaaBindUserLand(w http.ResponseWriter, r *http.Request, body []byte) {
 	seg := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	if len(seg) != 5 {
@@ -649,7 +652,6 @@ func (s *Service) acbaaBindUserLand(w http.ResponseWriter, r *http.Request, body
 	auth := r.Header.Get("Authorization")
 	tok := strings.TrimPrefix(auth, "Bearer ")
 	uid := s.acbaaResolveUID(pathUID)
-	isSaveToken := false
 	if tokUID, tokAlias, saveTok, ok := acbaaVerifyAnyToken(tok); ok && saveTok {
 		if pathUID != tokAlias && uid != s.acbaaResolveUID(tokUID) {
 			log.Printf("[acbaa] PUT %s: caller does not own uid=%s", redact.Path(r.URL.Path), redact.Tag(pathUID))
@@ -657,7 +659,6 @@ func (s *Service) acbaaBindUserLand(w http.ResponseWriter, r *http.Request, body
 			return
 		}
 		uid = s.acbaaResolveUID(tokUID)
-		isSaveToken = true
 	} else if !s.acbaaCallerOwns(auth, uid) {
 		log.Printf("[acbaa] PUT %s: caller does not own uid=%s", redact.Path(r.URL.Path), redact.Tag(uid))
 		acbaaError(w, 401, "4001")
@@ -677,13 +678,16 @@ func (s *Service) acbaaBindUserLand(w http.ResponseWriter, r *http.Request, body
 	}
 	landID := msgpack.UintOf(link["id"])
 	password, _ := link["password"].(string)
-	pwMatch := subtle.ConstantTimeCompare([]byte(password), []byte(acbaaLandPassword(landID))) == 1
-	if landID == 0 || (!pwMatch && !(isSaveToken && password != "")) {
+	if landID == 0 || password == "" {
 		log.Printf("[acbaa] PUT %s: bad land credentials for land=%s", redact.Path(r.URL.Path), redact.Tag(landID))
 		acbaaError(w, 401, "4001")
 		return
 	}
-	log.Printf("[acbaa] bind user=%s to land=%s", redact.Tag(uid), redact.Tag(landID))
+	if subtle.ConstantTimeCompare([]byte(password), []byte(acbaaLandPassword(landID))) != 1 {
+		log.Printf("[acbaa] bind user=%s to external land=%s", redact.Tag(uid), redact.Tag(landID))
+	} else {
+		log.Printf("[acbaa] bind user=%s to land=%s", redact.Tag(uid), redact.Tag(landID))
+	}
 	s.mu.Lock()
 	if s.acbaaUserLand == nil {
 		s.acbaaUserLand = map[uint64]uint64{}

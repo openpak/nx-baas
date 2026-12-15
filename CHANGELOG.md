@@ -11,6 +11,10 @@
 Generated from git history on 2026-09-15. `git log` stays the source
 of truth; this file is the readable summary.
 
+## v0.62.18 — 2026-12-15
+
+- Animal Crossing: New Horizons (`internal/acbaa/acbaa.go`): accept any non-empty land password on `PUT /api/v1/users/<uid>/land` from an authenticated owner (including `v1` tokens after `POST /api/v1/users` + `POST /api/v1/auth_token`), fixing `2219-4001` (`401/4001`, `bad land credentials`) for pre-existing Switch saves whose island already went online on retail NSO (`openpak/prds#544`).
+
 ## v0.62.17 — 2026-12-15
 
 - Voice-chat lobby layout (`assets/lobby.html`): tighten vertical spacing so the `"Back to the game"` button stays above the Switch LobbyApplet footer bar on 1280x720 screens in both the waiting and active-room states, and label titleless companion-app code rooms as `"Voice chat"`.
