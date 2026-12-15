@@ -44,26 +44,26 @@
   /* A TV at the other end of a room: big type, high contrast, one column, and a focus ring
      the D-pad can follow. The Switch browser is 1280x720. */
   html, body { margin: 0; background: #16161a; color: #f3eff7; }
-  body { font: 28px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 1100px; margin: 0 auto; padding: 26px 56px; }
-  .brand { display: flex; align-items: center; gap: 16px; font-weight: 700; font-size: 30px; color: #c9b8ff; }
+  body { font: 26px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 18px 56px 24px; }
+  .brand { display: flex; align-items: center; gap: 16px; font-weight: 700; font-size: 28px; color: #c9b8ff; }
   .brand .spacer { flex: 1; }
-  h1 { font-size: 46px; line-height: 1.15; margin: 14px 0 6px; }
-  .lead { color: #bdb6c8; margin: 0 0 18px; }
+  h1 { font-size: 42px; line-height: 1.15; margin: 10px 0 6px; }
+  .lead { color: #bdb6c8; font-size: 24px; margin: 0 0 14px; }
   ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
-  ol li { counter-increment: step; display: flex; gap: 20px; align-items: baseline; margin: 0 0 10px; }
-  ol li::before { content: counter(step); flex: 0 0 52px; height: 52px; border-radius: 50%; background: #3b2f63;
+  ol li { counter-increment: step; display: flex; gap: 18px; align-items: center; margin: 0 0 8px; }
+  ol li::before { content: counter(step); flex: 0 0 44px; height: 44px; border-radius: 50%; background: #3b2f63;
     color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
-  .room { display: flex; align-items: center; gap: 40px; margin: 16px 0 20px; padding: 18px 36px; border-radius: 20px;
+  .room { display: flex; align-items: center; gap: 40px; margin: 12px 0 16px; padding: 14px 32px; border-radius: 20px;
     background: #221f2b; border: 2px solid #3a3446; }
-  .room .label { color: #bdb6c8; font-size: 24px; }
-  .code { font: 700 64px/1 ui-monospace, "Cascadia Mono", Menlo, monospace; letter-spacing: 12px; color: #fff; }
-  .count { font-size: 34px; font-weight: 600; }
+  .room .label { color: #bdb6c8; font-size: 22px; }
+  .code { font: 700 58px/1 ui-monospace, "Cascadia Mono", Menlo, monospace; letter-spacing: 10px; color: #fff; }
+  .count { font-size: 32px; font-weight: 600; }
   .count.live { color: #7ee2a8; }
-  .waiting { color: #bdb6c8; }
-  button { font: inherit; font-size: 30px; font-weight: 700; padding: 18px 40px; border-radius: 16px; border: 3px solid transparent;
+  .waiting { color: #bdb6c8; font-size: 24px; margin: 12px 0 16px; }
+  button { font: inherit; font-size: 28px; font-weight: 700; padding: 14px 36px; border-radius: 16px; border: 3px solid transparent;
     background: #6d4aff; color: #fff; cursor: pointer; }
-  button.small { font-size: 24px; padding: 10px 24px; background: #2c2838; }
+  button.small { font-size: 22px; padding: 8px 22px; background: #2c2838; }
   button:focus { outline: none; border-color: #fff; box-shadow: 0 0 0 6px rgba(201, 184, 255, .45); }
   .hidden { display: none; }
 </style>
@@ -216,7 +216,7 @@
     $('room').classList.remove('hidden');
     $('waiting').classList.add('hidden');
     $('code').textContent = room.code;
-    $('game').textContent = room.title ? gameName(room.title) : ' ';
+    $('game').textContent = room.title ? gameName(room.title) : 'Voice chat';
     var n = room.in_voice || 0;
     var of = room.players || room.max_members || 8;
     $('count').textContent = n === 0 ? 'Nobody in voice chat yet'

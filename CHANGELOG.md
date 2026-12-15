@@ -11,6 +11,10 @@
 Generated from git history on 2026-09-15. `git log` stays the source
 of truth; this file is the readable summary.
 
+## v0.62.17 — 2026-12-15
+
+- Voice-chat lobby layout (`assets/lobby.html`): tighten vertical spacing so the `"Back to the game"` button stays above the Switch LobbyApplet footer bar on 1280x720 screens in both the waiting and active-room states, and label titleless companion-app code rooms as `"Voice chat"`.
+
 ## v0.62.16 — 2026-12-15
 
 - Animal Crossing: New Horizons (`internal/acbaa/acbaa.go`, `internal/acbaa/acbaa_emigration.go`): adopt pre-existing/retail save credentials on `POST /api/v1/auth_token` and `POST /api/v1/emigrations` when the caller presents a live verified OpenPak BAAS `id_token` and the save's resident ID does not belong to another OpenPak account, minting a `v2` save token bound to the caller's canonical NSA ID so land binding (`PUT /api/v1/users/<id>/land`), profile upload, and Dodo Code online setup no longer fail with `2219-4001`; also fix `acbaaLoad()` startup migration direction to move earlier minted-PID records toward the canonical NSA ID (`openpak/prds#544`).
