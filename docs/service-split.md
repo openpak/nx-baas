@@ -143,7 +143,7 @@ Identity, served by nx-baas on `NX_API_ADDR` (`:20070`):
 | `GET /internal/identity/users/{id}/friends/{friend}/preference` | `{online_notification}` |
 | `GET /internal/identity/na/{na_id}` | `{na_id, baas_user_id, pid, lock}`; an NA id no console linked is 200 with an empty `baas_user_id` |
 | `GET /internal/identity/accounts/{account_id}` | `{account_id, na_id}`; 404 without the openpak backend or a projection |
-| `POST /internal/identity/presence` | `{user_id, device, state, app_id, app_field, group_id, acd_index}` → 204; recorded as the console's (`client=switch`) |
+| `POST /internal/identity/presence` | `{user_id, device, state, app_id, app_field, group_id, acd_index}` → 204; preserves the device's emulator client/OS (e.g. `client=harbor` from `X-OpenPak-Client` or Harbor device binding) and defaults to `client=switch` for real consoles |
 | `POST /internal/identity/presence/renew` | `{user_id, device}` → 204 |
 
 Penne, served by whoever holds the push state — nx-baas until the Penne cut-over, nx-penne

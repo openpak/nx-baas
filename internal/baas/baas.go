@@ -350,8 +350,13 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request, body []byte) {
 		// (2026-10-10, Harbor to a Switch). INACTIVE still holds the core
 		// session open (stateRank 1).
 		client, clientOS := presence.RequestClient(r), presence.RequestClientOS(r)
+		if client == "" && s.Harbor != nil && di != "" && s.Harbor.EnrolledDauthID(di) {
+			client = "harbor"
+		}
 		if !s.Presence.DeviceClaimLive(u, form.Get("id")) {
 			s.Presence.NoteClientPresence(u, form.Get("id"), client, clientOS, "INACTIVE", "", "", "", -1)
+		} else if client != "" {
+			s.Presence.NoteDeviceClient(u, form.Get("id"), client, clientOS)
 		}
 		s.reportOnline(r.Context(), u, client, clientOS)
 		res := map[string]any{

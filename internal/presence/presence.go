@@ -261,8 +261,17 @@ func (s *Service) NoteClientPresence(u *store.User, deviceID, client, clientOS, 
 		prev := u.DevicePresence[deviceID]
 		left := departureBefore(prev, now)
 		if stateRank(state) == 0 {
+			prevClient, prevOS := client, clientOS
+			if prev != nil {
+				if prevClient == "" {
+					prevClient = prev.Client
+				}
+				if prevOS == "" {
+					prevOS = prev.OS
+				}
+			}
 			u.DevicePresence[deviceID] = &store.DevicePresence{DeviceID: deviceID, State: "OFFLINE",
-				UpdatedAt: now, LogoutAt: left}
+				UpdatedAt: now, LogoutAt: left, Client: prevClient, OS: prevOS}
 		} else {
 			e := &store.DevicePresence{DeviceID: deviceID, State: strings.ToUpper(state),
 				AppID: appID, AppField: appField, PresenceGroupID: groupID, ACDIndex: acdIndex,
@@ -290,6 +299,26 @@ func (s *Service) NoteClientPresence(u *store.User, deviceID, client, clientOS, 
 		if stateRank(state) > 0 {
 			u.Presence.AppID, u.Presence.AppField, u.Presence.PresenceGroupID = appID, appField, groupID
 			u.Presence.ACDIndex = acdIndex
+		}
+	})
+}
+
+// NoteDeviceClient updates the client/OS remembered on an existing device
+// presence entry without moving its state, title, or lease timestamps.
+func (s *Service) NoteDeviceClient(u *store.User, deviceID, client, clientOS string) {
+	if u == nil || deviceID == "" || client == "" {
+		return
+	}
+	s.Store.UpdatePresence(u, func(u *store.User) {
+		e := u.DevicePresence[deviceID]
+		if e == nil {
+			return
+		}
+		if clientOS != "" && e.OS != clientOS {
+			e.OS = clientOS
+		}
+		if e.Client != client {
+			e.Client = client
 		}
 	})
 }
@@ -357,7 +386,8 @@ func (s *Service) ExpireDevicePresence(u *store.User, deviceID string) {
 		// Kept as departure evidence, not deleted: a deleted entry took the
 		// "last online" moment with it.
 		left := departedAt(e, now)
-		u.DevicePresence[deviceID] = &store.DevicePresence{DeviceID: deviceID, State: "OFFLINE", UpdatedAt: now, LogoutAt: left}
+		u.DevicePresence[deviceID] = &store.DevicePresence{DeviceID: deviceID, State: "OFFLINE",
+			UpdatedAt: now, LogoutAt: left, Client: e.Client, OS: e.OS}
 		if !hasLiveDeviceClaim(u, now, Lease()) {
 			u.Presence.State, u.Presence.LogoutAt, u.Presence.UpdatedAt = "OFFLINE", left, now
 		}
@@ -518,7 +548,7 @@ func (s *Service) ExpireLocal(u *store.User, now int64, lease time.Duration) {
 				// "last online" is when the lease ran out (or when it went
 				// INACTIVE), not whatever older departure is left.
 				u.DevicePresence[id] = &store.DevicePresence{DeviceID: id, State: "OFFLINE",
-					UpdatedAt: e.ExpiresAt, LogoutAt: departedAt(e, e.ExpiresAt)}
+					UpdatedAt: e.ExpiresAt, LogoutAt: departedAt(e, e.ExpiresAt), Client: e.Client, OS: e.OS}
 			}
 		}
 		if stateRank(u.Presence.State) > 0 && now-u.Presence.UpdatedAt >= int64(lease.Seconds()) {

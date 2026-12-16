@@ -21,6 +21,7 @@ import (
 	"nx-baas/internal/friends"
 	"nx-baas/internal/httpx"
 	"nx-baas/internal/identity"
+	"nx-baas/internal/store"
 	"strings"
 )
 
@@ -151,7 +152,34 @@ func (s *Service) identityPresence(w http.ResponseWriter, r *http.Request) {
 	if in.ACDIndex != nil {
 		acd = *in.ACDIndex
 	}
-	// Only a real console speaks Penne: emulators publish over REST (the device-presence REST route).
-	s.Presence.NoteClientPresence(u, in.Device, "switch", "", in.State, in.AppID, in.AppField, in.GroupID, acd)
+	// Both real consoles and Harbor speak Penne. Preserve any emulator client/OS
+	// already known on this device account (from X-OpenPak-Client or Harbor binding)
+	// instead of overwriting it with "switch".
+	client, clientOS := s.penneClient(u, in.Device)
+	s.Presence.NoteClientPresence(u, in.Device, client, clientOS, in.State, in.AppID, in.AppField, in.GroupID, acd)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Service) penneClient(u *store.User, deviceID string) (string, string) {
+	if deviceID == "" {
+		return "switch", ""
+	}
+	var prevClient, prevOS, boundDevice string
+	s.Store.Mu.Lock()
+	if u != nil && u.DevicePresence != nil {
+		if prev := u.DevicePresence[deviceID]; prev != nil {
+			prevClient, prevOS = prev.Client, prev.OS
+		}
+	}
+	if dev := s.Store.Devices[deviceID]; dev != nil {
+		boundDevice = dev.BoundDevice
+	}
+	s.Store.Mu.Unlock()
+	if prevClient != "" && prevClient != "switch" {
+		return prevClient, prevOS
+	}
+	if boundDevice != "" && (s.Harbor == nil || s.Harbor.EnrolledDauthID(boundDevice)) {
+		return "harbor", prevOS
+	}
+	return "switch", ""
 }

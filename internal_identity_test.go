@@ -102,6 +102,103 @@ func TestIdentityPresenceIsTheFrontlinesPublish(t *testing.T) {
 	}
 }
 
+func TestIdentityPresencePreservesHarborClient(t *testing.T) {
+	t.Setenv("NX_INTERNAL_KEY", "test-internal-key")
+	s := linkedServer(t)
+	u := s.Store.UserByPID(7)
+	devID := u.DeviceAccounts[0]
+
+	// 1. Device already recorded as Harbor via X-OpenPak-Client keeps client/os across Penne DAPresence.
+	s.presenceSvc().NoteClientPresence(u, devID, "harbor", "linux", "INACTIVE", "", "", "", -1)
+	rec := identityDo(t, s, "POST", "/internal/identity/presence",
+		`{"user_id":"`+u.ID+`","device":"`+devID+`","state":"PLAYING","app_id":"0100152000022000","app_field":"","group_id":"","acd_index":-1}`)
+	if rec.Code != 204 {
+		t.Fatalf("harbor penne presence = %d %s", rec.Code, rec.Body)
+	}
+	agg := presence.Aggregate(s.Store.User(u.ID), time.Now().Unix(), presence.Lease())
+	if agg.State != "PLAYING" || agg.AppID != "0100152000022000" || agg.Client != "harbor" || agg.OS != "linux" {
+		t.Fatalf("harbor client wiped by Penne: %+v", agg)
+	}
+
+	// 2. Explicit OFFLINE and lease expiry remember Client/OS so the next Penne frame stays Harbor.
+	s.presenceSvc().NoteClientPresence(u, devID, "", "", "OFFLINE", "", "", "", -1)
+	rec = identityDo(t, s, "POST", "/internal/identity/presence",
+		`{"user_id":"`+u.ID+`","device":"`+devID+`","state":"PLAYING","app_id":"0100152000022000","app_field":"","group_id":"","acd_index":-1}`)
+	if rec.Code != 204 {
+		t.Fatalf("harbor wake after OFFLINE = %d %s", rec.Code, rec.Body)
+	}
+	agg = presence.Aggregate(s.Store.User(u.ID), time.Now().Unix(), presence.Lease())
+	if agg.Client != "harbor" || agg.OS != "linux" {
+		t.Fatalf("harbor client lost across OFFLINE: %+v", agg)
+	}
+
+	s.Store.Mu.Lock()
+	u.DevicePresence[devID].ExpiresAt = time.Now().Unix() - 5
+	s.Store.Mu.Unlock()
+	s.presenceSvc().ExpireLocal(u, time.Now().Unix(), presence.Lease())
+	rec = identityDo(t, s, "POST", "/internal/identity/presence",
+		`{"user_id":"`+u.ID+`","device":"`+devID+`","state":"ONLINE","app_id":"0100152000022000","app_field":"","group_id":"","acd_index":-1}`)
+	if rec.Code != 204 {
+		t.Fatalf("harbor wake after ExpireLocal = %d %s", rec.Code, rec.Body)
+	}
+	agg = presence.Aggregate(s.Store.User(u.ID), time.Now().Unix(), presence.Lease())
+	if agg.Client != "harbor" || agg.OS != "linux" {
+		t.Fatalf("harbor client lost across ExpireLocal: %+v", agg)
+	}
+
+	// 3. Enrolled Harbor BoundDevice with no prior DevicePresence resolves to client="harbor".
+	const boundDev = "harborbounddev01"
+	s.Store.Mu.Lock()
+	s.Store.Devices[boundDev] = &store.DeviceAccount{ID: boundDev, UserID: u.ID, BoundDevice: "cert-harbor123"}
+	s.Store.Mu.Unlock()
+	rec = identityDo(t, s, "POST", "/internal/identity/presence",
+		`{"user_id":"`+u.ID+`","device":"`+boundDev+`","state":"PLAYING","app_id":"01006a800016e000","app_field":"","group_id":"","acd_index":-1}`)
+	if rec.Code != 204 {
+		t.Fatalf("bound harbor presence = %d %s", rec.Code, rec.Body)
+	}
+	agg = presence.Aggregate(s.Store.User(u.ID), time.Now().Unix(), presence.Lease())
+	if agg.AppID != "01006a800016e000" || agg.Client != "harbor" {
+		t.Fatalf("bound harbor device resolved wrong client: %+v", agg)
+	}
+
+	// 4. Explicit device renew extends an active harbor claim, while empty-device renew
+	// leaves emulator claims alone (consistent with TestRenewWithoutADeviceExtendsTheConsolesClaims).
+	now := time.Now().Unix()
+	soon := now + 10
+	s.Store.Mu.Lock()
+	delete(u.DevicePresence, devID)
+	u.DevicePresence[boundDev].State = "INACTIVE"
+	u.DevicePresence[boundDev].AppID = ""
+	u.DevicePresence[boundDev].ExpiresAt = soon
+	s.Store.Mu.Unlock()
+	if rec := identityDo(t, s, "POST", "/internal/identity/presence/renew", `{"user_id":"`+u.ID+`"}`); rec.Code != 204 {
+		t.Fatalf("harbor empty-device renew = %d %s", rec.Code, rec.Body)
+	}
+	s.Store.Mu.Lock()
+	emptyRenewExp := u.DevicePresence[boundDev].ExpiresAt
+	s.Store.Mu.Unlock()
+	if emptyRenewExp != soon {
+		t.Fatalf("empty-device renew must leave harbor claim untouched: ExpiresAt=%d, want %d", emptyRenewExp, soon)
+	}
+	if rec := identityDo(t, s, "POST", "/internal/identity/presence/renew", `{"user_id":"`+u.ID+`","device":"`+boundDev+`"}`); rec.Code != 204 {
+		t.Fatalf("harbor explicit-device renew = %d %s", rec.Code, rec.Body)
+	}
+	s.Store.Mu.Lock()
+	renewedExp := u.DevicePresence[boundDev].ExpiresAt
+	s.Store.Mu.Unlock()
+	if renewedExp <= soon {
+		t.Fatalf("explicit harbor renew did not extend ExpiresAt: %d <= %d", renewedExp, soon)
+	}
+
+	// 5. NoteDeviceClient updates Client/OS on a live claim without dropping State or AppID.
+	s.presenceSvc().NoteClientPresence(u, devID, "switch", "", "PLAYING", "0100152000022000", "{}", "", -1)
+	s.presenceSvc().NoteDeviceClient(u, devID, "harbor", "windows")
+	agg = presence.Aggregate(s.Store.User(u.ID), time.Now().Unix(), presence.Lease())
+	if agg.State != "PLAYING" || agg.AppID != "0100152000022000" || agg.Client != "harbor" || agg.OS != "windows" {
+		t.Fatalf("NoteDeviceClient mutated state/app or missed client/os: %+v", agg)
+	}
+}
+
 // With NX_SHOP_URL set the eShop's hosts, its path-routed requests and the store admin API
 // all reach nx-shop with the console's Host intact, and nothing else does.
 func TestMovedShopIsForwarded(t *testing.T) {
