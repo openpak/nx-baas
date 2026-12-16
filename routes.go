@@ -120,7 +120,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if services.IsPlayFab(host) {
 		// Before the body read: login bodies carry identity tokens (playfab.go).
-		if s.PlayfabFwd != nil && strings.EqualFold(host, "94845.playfabapi.com") {
+		if s.PlayfabFwd != nil && (strings.EqualFold(host, "94845.playfabapi.com") || strings.EqualFold(host, "20ca2.playfabapi.com")) {
 			s.PlayfabFwd.ServeHTTP(w, r)
 			return
 		}

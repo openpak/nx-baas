@@ -125,3 +125,27 @@ func TestIsPlayFabStaysInItsFamily(t *testing.T) {
 		}
 	}
 }
+
+func TestMinecraftPlayFabRoute(t *testing.T) {
+	const host = "20CA2.playfabapi.com:443"
+	const path = "/Client/LoginWithNintendoServiceAccount"
+	const body = `{"TitleId":"20CA2","IdentityToken":"fixture"}`
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got, _ := io.ReadAll(r.Body)
+		if r.Host != host || r.URL.Path != path || string(got) != body {
+			t.Error("changed Minecraft login")
+		}
+		w.WriteHeader(204)
+	}))
+	defer up.Close()
+	t.Setenv("NX_PLAYFAB_URL", up.URL)
+	s := &server{Core: &core.Core{}}
+	s.forwardersFromEnv()
+	for name, status := range map[string]int{host: 204, "20ca2.evil.playfabapi.com": 503} {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest("POST", "https://"+name+path, strings.NewReader(body)))
+		if w.Code != status {
+			t.Errorf("%s returned %d", name, w.Code)
+		}
+	}
+}
