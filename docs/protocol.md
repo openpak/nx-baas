@@ -135,4 +135,4 @@ Callers treat any failure as allowed.
 
 ## Switch component uploads
 
-For the dedicated SCSI upload host, clients offering HTTP/1.1 use it for the transfer. HTTP/2-only clients keep their existing negotiation. The proxy stops a component read after 25 seconds without input. The limit resets on progress. Upload diagnostics contain the protocol and byte count, never the signed URL or body.
+The proxy stops a component read after 25 seconds without input. The limit resets on progress. An interrupted component returns 408, including when a read deadline cancels the proxy request context. Upload diagnostics contain the protocol and byte count, never the signed URL or body.

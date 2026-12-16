@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -27,5 +28,28 @@ func TestComponentDeadline(t *testing.T) {
 	proxy.ErrorHandler(w, req, os.ErrDeadlineExceeded)
 	if w.Code != 408 {
 		t.Fatal(w.Code)
+	}
+}
+
+func TestInterruptedComponent(t *testing.T) {
+	proxy := NewSavesProxy("http://storage.invalid")
+	for _, tc := range []struct {
+		path   string
+		cancel bool
+		want   int
+	}{
+		{"/scsi/blob/2", true, 408}, {"/scsi/blob/2", false, 502}, {"/scsi/api", true, 502},
+	} {
+		ctx, cancel := context.WithCancel(context.Background())
+		if tc.cancel {
+			cancel()
+		}
+		req := httptest.NewRequest("PUT", tc.path, nil).WithContext(ctx)
+		w := httptest.NewRecorder()
+		proxy.ErrorHandler(w, req, context.Canceled)
+		cancel()
+		if w.Code != tc.want {
+			t.Fatal(w.Code)
+		}
 	}
 }

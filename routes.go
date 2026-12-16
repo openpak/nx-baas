@@ -255,19 +255,6 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // present one and it is the sole way to tell them apart. Everything else — the browser above
 // all — is served without a CertificateRequest.
 func clientCertFor(h *tls.ClientHelloInfo, base *tls.Config) (*tls.Config, error) {
-	// Limit the compatibility path to component uploads. Some console
-	// transfers stall after the first 16 KiB frame. Keep HTTP/2-only clients
-	// and the API, download and identity listeners on the normal settings.
-	if h.ServerName == "scsi-upload.lp1.scsi.srv.nintendo.net" {
-		for _, proto := range h.SupportedProtos {
-			if proto == "http/1.1" {
-				c := base.Clone()
-				c.NextProtos = []string{"http/1.1"}
-				c.GetConfigForClient = nil
-				return c, nil
-			}
-		}
-	}
 	if !strings.HasPrefix(h.ServerName, "dauth") && !strings.HasPrefix(h.ServerName, "dcert") &&
 		!strings.HasPrefix(h.ServerName, "aauth") {
 		return nil, nil

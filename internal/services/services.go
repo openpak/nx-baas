@@ -11,6 +11,7 @@ package services
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"log"
@@ -117,8 +118,9 @@ func NewSavesProxy(base string) *httputil.ReverseProxy {
 		},
 		FlushInterval: -1,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/scsi/blob/") && errors.Is(err, os.ErrDeadlineExceeded) {
-				http.Error(w, "component input timed out", http.StatusRequestTimeout)
+			if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/scsi/blob/") && (errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, context.Canceled) && r.Context().Err() != nil) {
+				// The HTTP server cancels the request context when its body read deadline fires.
+				http.Error(w, "component input interrupted", http.StatusRequestTimeout)
 				return
 			}
 			log.Printf("[nx-baas] saves proxy error: %s", redact.Err(err))
