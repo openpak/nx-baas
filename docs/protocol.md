@@ -132,3 +132,7 @@ ApplicationVersionIsOld, NPLN FAILED_PRECONDITION, ...) match aauth's:
 `GET /internal/title-version?title=<16 hex>&version=<id_token nintendo.av>` answers
 `{"title","version","latest","update_required"}`; `latest` is empty when no minimum applies.
 Callers treat any failure as allowed.
+
+## Switch component uploads
+
+For the dedicated SCSI upload host, clients offering HTTP/1.1 use it for the transfer. HTTP/2-only clients keep their existing negotiation. The proxy stops a component read after 25 seconds without input. The limit resets on progress. Upload diagnostics contain the protocol and byte count, never the signed URL or body.

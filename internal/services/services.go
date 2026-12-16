@@ -11,6 +11,7 @@ package services
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -21,8 +22,10 @@ import (
 	"nx-baas/internal/friends"
 	"nx-baas/internal/httpx"
 	"nx-baas/redact"
+	"os"
 	"strings"
 	"sync"
+	"time"
 )
 
 // olsc is the answer when no saves service is configured (SAVES_URL empty):
@@ -113,6 +116,14 @@ func NewSavesProxy(base string) *httputil.ReverseProxy {
 			r.Host = target.Host
 		},
 		FlushInterval: -1,
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/scsi/blob/") && errors.Is(err, os.ErrDeadlineExceeded) {
+				http.Error(w, "component input timed out", http.StatusRequestTimeout)
+				return
+			}
+			log.Printf("[nx-baas] saves proxy error: %s", redact.Err(err))
+			w.WriteHeader(http.StatusBadGateway)
+		},
 	}
 }
 
@@ -134,6 +145,29 @@ func (s *Service) bindTokenProfile(r *http.Request, tok string) {
 		return
 	}
 	s.Penne.BindToken(tok, uid)
+}
+
+// A reverse proxy can otherwise remain inside a client body read after
+// the storage service has already given up on the transfer.
+type componentReader struct {
+	io.ReadCloser
+	controller *http.ResponseController
+	protocol   string
+	received   int64
+}
+
+func (b *componentReader) Read(p []byte) (int, error) {
+	armed := b.controller.SetReadDeadline(time.Now().Add(25*time.Second)) == nil
+	n, err := b.ReadCloser.Read(p)
+	b.received += int64(n)
+	if err != nil && !errors.Is(err, io.EOF) {
+		log.Printf("[nx-baas] component input stopped protocol=%s bytes=%d timeout=%t", b.protocol, b.received, errors.Is(err, os.ErrDeadlineExceeded))
+	}
+
+	if armed && (err == nil || err == io.EOF) {
+		_ = b.controller.SetReadDeadline(time.Time{})
+	}
+	return n, err
 }
 
 func (s *Service) SavesProxy(w http.ResponseWriter, r *http.Request) {
@@ -162,6 +196,10 @@ func (s *Service) SavesProxy(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	r.Header.Del("Authorization")
+	if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/blob/") && r.Body != nil {
+		body := &componentReader{ReadCloser: r.Body, controller: http.NewResponseController(w), protocol: r.Proto}
+		r.Body = body
+	}
 	s.Saves.ServeHTTP(w, r)
 }
 
