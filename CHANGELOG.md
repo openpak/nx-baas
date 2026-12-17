@@ -11,6 +11,15 @@
 Generated from git history on 2026-09-15. `git log` stays the source
 of truth; this file is the readable summary.
 
+## v0.63.0 — 2026-12-17
+
+- Animal Crossing: New Horizons (`internal/acbaa/`, `internal/msgpack/`, `internal/pgdoc/`, `routes.go`, `openpak/prds#582`):
+  - Add friend postcards (`/api/v1/message_cards`, `/api/v1/message_cards/<id>`, `/api/v1/message_cards/delete`), user icons (`PUT /api/v1/users/<id>/icon`), friend removal (`DELETE /api/v1/friends/<id>`), reports (`POST /api/v1/reports`), web service status (`PUT /api/v1/users/<id>/web_service_status`), and reward deletion (`POST /api/v1/rewards/delete`), and fix `GET /api/v1/rewards` to return the `rewards` array key instead of `headers`.
+  - Add Dream Island publishing, chunk upload/download, search (`q[id]`, `q[search_type]=name`, `q[search_type]=recommend`), metadata updates (`PUT /api/v1/dream_lands/<id>`), content commits (`POST /api/v1/dream_lands/<id>`), feedback, visit histories (`/api/v1/dream_land_histories/<id>`), and deletion, using 12-digit `DA-` compatible IDs and `https://` staging/download URLs under `/resources/dreams/`.
+  - Add Happy Home Network planner registration/profiles (`/api/v1/resort_planners`), follow lists (`/api/v1/resort_planner_follows/<id>`), and resort publishing/search/reordering/metadata updates/feedback/deletion (`/api/v1/resorts`) with 12-digit `RA-` compatible IDs, serving binaries from `/resources/resorts/`.
+  - Add `bin32` (`0xc6`) encoding in `internal/msgpack`, a Postgres `nxbaas_blobs` table in `internal/pgdoc` (with file-backed fallback when Postgres is unset), and route `*.acbaa.srv.nintendo.net` through `HandleStream` before the shared 1 MiB body limit (`16 MiB` API / `32 MiB` resource uploads).
+  - Extend `acbaa.Service.Erase` and UID persistence to cover all new records, cross-user follow references, and owned blobs.
+
 ## v0.62.18 — 2026-12-15
 
 - Animal Crossing: New Horizons (`internal/acbaa/acbaa.go`): accept any non-empty land password on `PUT /api/v1/users/<uid>/land` from an authenticated owner (including `v1` tokens after `POST /api/v1/users` + `POST /api/v1/auth_token`), fixing `2219-4001` (`401/4001`, `bad land credentials`) for pre-existing Switch saves whose island already went online on retail NSO (`openpak/prds#544`).

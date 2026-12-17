@@ -31,10 +31,12 @@ func Encode(v any) []byte {
 		out = append(out, t...)
 	case []byte:
 		switch {
-		case len(t) < 256:
+		case len(t) <= math.MaxUint8:
 			out = append(out, 0xc4, byte(len(t)))
-		default:
+		case len(t) <= math.MaxUint16:
 			out = append(out, 0xc5, byte(len(t)>>8), byte(len(t)))
+		default:
+			out = binary.BigEndian.AppendUint32(append(out, 0xc6), uint32(len(t)))
 		}
 		out = append(out, t...)
 	case string:

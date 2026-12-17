@@ -15,8 +15,10 @@ It uses the one erase key the website finaliser sends to every service, not `X-I
 It deletes from baas.json (users, device accounts, NA map, friend-request ids, other users'
 block/favourite/preference entries naming the erased user), invitations.json (sent and
 received rows, groups), acbaa.json (profile, resources, names, island, uid moves, best friends
-and requests, entries in other players' lists) and accounts.json (the projection, last), all in
-Postgres (`nxbaas_docs`). The `account_deleted` core event does the same. Answers
+and requests, entries in other players' lists, message cards, dream lands and history,
+upload tickets, Happy Home Network planner profile/follows/resorts, and user icons),
+owned binary blobs in `nxbaas_blobs`, and accounts.json (the projection, last), all in
+Postgres. The `account_deleted` core event does the same. Answers
 `{"service":"nx-baas","rows":N}`; idempotent. Not touched: `harbor-devices.json` (consoles, no
 account link), `pctlDevices` (console keyed, owned by nx-pctl) and error-report files.
 
@@ -100,6 +102,14 @@ A rollback to a version without patch support reads the last full snapshot.
 Presence can be stale until clients renew their leases. Keep the patch table
 through the rollback. A full save from the previous version invalidates older
 patches by changing the document timestamp.
+
+## ACNH blob storage
+
+The service creates `nxbaas_blobs` on startup (no extra environment variables required) to store
+Animal Crossing: New Horizons postcard bodies, Dream Island metadata/chunks, and Happy Home Network
+resort payloads outside `nxbaas_docs` (`acbaa.json`). Requests to `*.acbaa.srv.nintendo.net` bypass
+the shared 1 MiB body cap (`16 MiB` for `/api/`, `32 MiB` for `/resources/` uploads). Back up the
+whole database; account erasure deletes all rows owned by the erased account.
 
 ## Graceful shutdown
 

@@ -90,7 +90,108 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request, body []byte) {
 		return
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/api/v1/message_cards" {
-		s.acbaaMessageCards(w, r)
+		s.acbaaListMessageCards(w, r)
+		return
+	}
+	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/message_cards" {
+		s.acbaaSendMessageCard(w, r, body)
+		return
+	}
+	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/message_cards/delete" {
+		s.acbaaDeleteMessageCards(w, r, body)
+		return
+	}
+	if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/message_cards/") {
+		s.acbaaGetMessageCard(w, r)
+		return
+	}
+	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/dream_lands" {
+		s.acbaaCreateDreamLand(w, r, body)
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/api/v1/dream_lands" {
+		s.acbaaSearchDreamLands(w, r)
+		return
+	}
+	if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/dream_lands/") &&
+		strings.HasSuffix(r.URL.Path, "/storage") {
+		s.acbaaIssueDreamUploadURLs(w, r, body)
+		return
+	}
+	if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/dream_lands/") &&
+		strings.HasSuffix(r.URL.Path, "/feedback") {
+		s.acbaaDreamFeedback(w, r, body)
+		return
+	}
+	if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/dream_lands/") {
+		s.acbaaUpdateDreamContents(w, r, body)
+		return
+	}
+	if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/v1/dream_lands/") {
+		s.acbaaUpdateDreamMeta(w, r, body)
+		return
+	}
+	if r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/v1/dream_lands/") {
+		s.acbaaDeleteDreamLand(w, r)
+		return
+	}
+	if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/dream_land_histories/") {
+		s.acbaaHandleDreamHistory(w, r, body, true)
+		return
+	}
+	if r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/v1/dream_land_histories/") {
+		s.acbaaHandleDreamHistory(w, r, body, false)
+		return
+	}
+	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/resort_planners" {
+		s.acbaaCreateResortPlanner(w, r)
+		return
+	}
+	if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/resort_planners/") &&
+		strings.HasSuffix(r.URL.Path, "/profile") {
+		s.acbaaGetResortPlannerProfile(w, r)
+		return
+	}
+	if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/v1/resort_planners/") &&
+		strings.HasSuffix(r.URL.Path, "/profile") {
+		s.acbaaUpdateResortPlannerProfile(w, r, body)
+		return
+	}
+	if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/resort_planner_follows/") {
+		s.acbaaListResortFollows(w, r)
+		return
+	}
+	if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/resort_planner_follows/") {
+		s.acbaaAddResortFollow(w, r, body)
+		return
+	}
+	if r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/v1/resort_planner_follows/") {
+		s.acbaaRemoveResortFollow(w, r, body)
+		return
+	}
+	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/resorts" {
+		s.acbaaCreateResort(w, r, body)
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/api/v1/resorts" {
+		s.acbaaSearchResorts(w, r)
+		return
+	}
+	if r.Method == http.MethodPut && r.URL.Path == "/api/v1/resorts/orders" {
+		s.acbaaRearrangeResorts(w, r, body)
+		return
+	}
+	if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/resorts/") &&
+		strings.HasSuffix(r.URL.Path, "/feedback") {
+		s.acbaaResortFeedback(w, r, body)
+		return
+	}
+	if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/v1/resorts/") {
+		s.acbaaUpdateResortMeta(w, r, body)
+		return
+	}
+	if r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/v1/resorts/") {
+		s.acbaaDeleteResort(w, r)
 		return
 	}
 	if r.Method == http.MethodGet && r.URL.Path == "/api/v1/friend_requests" {
@@ -109,8 +210,30 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request, body []byte) {
 		s.acbaaFriends(w, r)
 		return
 	}
+	if r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/v1/friends/") {
+		s.acbaaDeleteFriend(w, r)
+		return
+	}
 	if r.Method == http.MethodGet && r.URL.Path == "/api/v1/rewards" {
 		s.acbaaRewards(w, r)
+		return
+	}
+	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/rewards/delete" {
+		s.acbaaDeleteRewards(w, r, body)
+		return
+	}
+	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/reports" {
+		s.acbaaReport(w, r, body)
+		return
+	}
+	if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/v1/users/") &&
+		strings.HasSuffix(r.URL.Path, "/icon") {
+		s.acbaaUpdateUserIcon(w, r, body)
+		return
+	}
+	if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/v1/users/") &&
+		strings.HasSuffix(r.URL.Path, "/web_service_status") {
+		s.acbaaWebServiceStatus(w, r, body)
 		return
 	}
 	if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/v1/web_service_resources/") {
@@ -371,6 +494,68 @@ func (s *Service) migrateUIDLocked(oldUID, newPID uint64) bool {
 			req.To = newPID
 		}
 		s.acbaaFriendReqs[id] = req
+	}
+	for id, c := range s.acbaaMessageCards {
+		if c.From == oldUID {
+			c.From = newPID
+			moved = true
+		}
+		if c.To == oldUID {
+			c.To = newPID
+			moved = true
+		}
+		s.acbaaMessageCards[id] = c
+	}
+	for id, d := range s.acbaaDreamLands {
+		if d.Owner == oldUID {
+			d.Owner = newPID
+			s.acbaaDreamLands[id] = d
+			moved = true
+		}
+	}
+	if h, ok := s.acbaaDreamHistory[oldUID]; ok {
+		if s.acbaaDreamHistory == nil {
+			s.acbaaDreamHistory = map[uint64][]uint64{}
+		}
+		if _, taken := s.acbaaDreamHistory[newPID]; !taken {
+			s.acbaaDreamHistory[newPID] = h
+			moved = true
+		}
+		delete(s.acbaaDreamHistory, oldUID)
+	}
+	for id, p := range s.acbaaResortPlanners {
+		if p.Owner == oldUID {
+			p.Owner = newPID
+			s.acbaaResortPlanners[id] = p
+			moved = true
+		}
+	}
+	if fl, ok := s.acbaaResortFollows[oldUID]; ok {
+		if s.acbaaResortFollows == nil {
+			s.acbaaResortFollows = map[uint64][]uint64{}
+		}
+		if _, taken := s.acbaaResortFollows[newPID]; !taken {
+			s.acbaaResortFollows[newPID] = fl
+			moved = true
+		}
+		delete(s.acbaaResortFollows, oldUID)
+	}
+	for id, res := range s.acbaaResorts {
+		if res.Owner == oldUID {
+			res.Owner = newPID
+			s.acbaaResorts[id] = res
+			moved = true
+		}
+	}
+	if icon, ok := s.acbaaUserIcons[oldUID]; ok {
+		if s.acbaaUserIcons == nil {
+			s.acbaaUserIcons = map[uint64][]byte{}
+		}
+		if _, taken := s.acbaaUserIcons[newPID]; !taken {
+			s.acbaaUserIcons[newPID] = icon
+			moved = true
+		}
+		delete(s.acbaaUserIcons, oldUID)
 	}
 	if s.acbaaUIDMap == nil {
 		s.acbaaUIDMap = map[uint64]uint64{}
@@ -776,13 +961,11 @@ func (s *Service) acbaaNotificationToken(w http.ResponseWriter, r *http.Request,
 // terminus already vouches the caller is an OpenPak-issued token holder at
 // the transport, and binding decisions live in the id derivation, not here.
 // acbaaRewards lists seasonal/login rewards: GET /api/v1/rewards?limit=.
-// Undocumented shape; answered like the other list endpoints
-// ({total, count, headers}, empty) — the game sails past it either way, and
-// a wrong guess here would be the next 2219-xxxx with the game's thanks.
+// ACNH 3.0.3 (0x6a4da4) requires count, total and rewards[] (popcount == 3).
 func (s *Service) acbaaRewards(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-msgpack")
 	w.WriteHeader(200)
-	w.Write(msgpack.Encode(map[string]any{"total": 0, "count": 0, "headers": []any{}}))
+	w.Write(msgpack.Ordered("total", 0, "count", 0, "rewards", []any{}))
 }
 
 // acbaaWebResource takes companion-app sync uploads: PUT
@@ -851,14 +1034,22 @@ func acbaaBearerID(auth string) uint64 {
 // acbaaDisk is the file form of the acbaa memory: profiles, per-user web
 // resources, registered names, island profiles and the user→land links.
 type acbaaDisk struct {
-	Profiles     map[uint64]acbaaProfile      `json:"profiles"`
-	Resources    map[uint64]map[string][]byte `json:"resources"`
-	Names        map[uint64]acbaaNames        `json:"names"`
-	LandProfiles map[uint64]acbaaProfile      `json:"land_profiles"`
-	UserLand     map[uint64]uint64            `json:"user_land"`
-	UIDMap       map[uint64]uint64            `json:"uid_map"`
-	FriendReqs   map[uint64]acbaaFriendReq    `json:"friend_requests,omitempty"`
-	Friends      map[uint64][]uint64          `json:"friends,omitempty"`
+	Profiles       map[uint64]acbaaProfile       `json:"profiles"`
+	Resources      map[uint64]map[string][]byte  `json:"resources"`
+	Names          map[uint64]acbaaNames         `json:"names"`
+	LandProfiles   map[uint64]acbaaProfile       `json:"land_profiles"`
+	UserLand       map[uint64]uint64             `json:"user_land"`
+	UIDMap         map[uint64]uint64             `json:"uid_map"`
+	FriendReqs     map[uint64]acbaaFriendReq     `json:"friend_requests,omitempty"`
+	Friends        map[uint64][]uint64           `json:"friends,omitempty"`
+	MessageCards   map[uint64]acbaaMessageCard   `json:"message_cards,omitempty"`
+	DreamLands     map[uint64]acbaaDreamLand     `json:"dream_lands,omitempty"`
+	DreamHistory   map[uint64][]uint64           `json:"dream_history,omitempty"`
+	UploadTickets  map[string]acbaaUploadTicket  `json:"upload_tickets,omitempty"`
+	ResortPlanners map[uint64]acbaaResortPlanner `json:"resort_planners,omitempty"`
+	ResortFollows  map[uint64][]uint64           `json:"resort_follows,omitempty"`
+	Resorts        map[uint64]acbaaResort        `json:"resorts,omitempty"`
+	UserIcons      map[uint64][]byte             `json:"user_icons,omitempty"`
 }
 
 // acbaaFriendReq is a pending best-friend request: who asked whom, when,
@@ -902,6 +1093,14 @@ func (s *Service) acbaaLoad() {
 	s.acbaaUIDMap = disk.UIDMap
 	s.acbaaFriendReqs = disk.FriendReqs
 	s.acbaaFriendList = disk.Friends
+	s.acbaaMessageCards = disk.MessageCards
+	s.acbaaDreamLands = disk.DreamLands
+	s.acbaaDreamHistory = disk.DreamHistory
+	s.acbaaUploadTickets = disk.UploadTickets
+	s.acbaaResortPlanners = disk.ResortPlanners
+	s.acbaaResortFollows = disk.ResortFollows
+	s.acbaaResorts = disk.Resorts
+	s.acbaaUserIcons = disk.UserIcons
 	n := len(disk.Profiles)
 	// Proactive migration: every BAAS account whose earlier minted-PID records
 	// still sit under u.PID moves to the canonical NSA id (sub in hex) on
@@ -934,7 +1133,24 @@ func (s *Service) acbaaSaveErrLocked() error {
 	if s.acbaaPath == "" {
 		return nil
 	}
-	b, err := json.Marshal(acbaaDisk{Profiles: s.acbaaProfiles, Resources: s.acbaaResources, Names: s.acbaaNames, LandProfiles: s.acbaaLandProfiles, UserLand: s.acbaaUserLand, UIDMap: s.acbaaUIDMap, FriendReqs: s.acbaaFriendReqs, Friends: s.acbaaFriendList})
+	b, err := json.Marshal(acbaaDisk{
+		Profiles:       s.acbaaProfiles,
+		Resources:      s.acbaaResources,
+		Names:          s.acbaaNames,
+		LandProfiles:   s.acbaaLandProfiles,
+		UserLand:       s.acbaaUserLand,
+		UIDMap:         s.acbaaUIDMap,
+		FriendReqs:     s.acbaaFriendReqs,
+		Friends:        s.acbaaFriendList,
+		MessageCards:   s.acbaaMessageCards,
+		DreamLands:     s.acbaaDreamLands,
+		DreamHistory:   s.acbaaDreamHistory,
+		UploadTickets:  s.acbaaUploadTickets,
+		ResortPlanners: s.acbaaResortPlanners,
+		ResortFollows:  s.acbaaResortFollows,
+		Resorts:        s.acbaaResorts,
+		UserIcons:      s.acbaaUserIcons,
+	})
 	if err != nil {
 		return err
 	}
@@ -1139,15 +1355,6 @@ func acbaaUserOf(path string) (uint64, bool) {
 	return uid, true
 }
 
-// /api/v1/message_cards?offset=&limit= answers {total, count, headers}
-// per the documented shape. OpenPak delivers no cards, so the list is
-// empty — a true statement (no saved cards), not a placeholder.
-func (s *Service) acbaaMessageCards(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/x-msgpack")
-	w.WriteHeader(200)
-	w.Write(msgpack.Encode(map[string]any{"total": 0, "count": 0, "headers": []any{}}))
-}
-
 // acbaaProfileStatus answers GET users/<id>/profile_status: whether the
 // passport ("user_profile") and island ("land_profile") stand. The game's
 // task is TaskInquireProfileReportStatus and it accepts exactly "ok" or
@@ -1335,7 +1542,19 @@ type Service struct {
 	// best-friend list (symmetric). Persisted with the rest.
 	acbaaFriendReqs map[uint64]acbaaFriendReq
 	acbaaFriendList map[uint64][]uint64
-	acbaaPath       string
+	// ACNH friend postcards, Dream Islands, Happy Home Network and user icons.
+	// Large binary payloads live in pgdoc nxbaas_blobs (or file/memBlobs in
+	// tests without Postgres).
+	acbaaMessageCards   map[uint64]acbaaMessageCard
+	acbaaDreamLands     map[uint64]acbaaDreamLand
+	acbaaDreamHistory   map[uint64][]uint64
+	acbaaUploadTickets  map[string]acbaaUploadTicket
+	acbaaResortPlanners map[uint64]acbaaResortPlanner
+	acbaaResortFollows  map[uint64][]uint64
+	acbaaResorts        map[uint64]acbaaResort
+	acbaaUserIcons      map[uint64][]byte
+	memBlobs            map[string][]byte
+	acbaaPath           string
 }
 
 // Open loads the ACNH store from path and keeps saving there.

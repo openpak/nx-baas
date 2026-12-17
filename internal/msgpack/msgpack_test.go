@@ -58,3 +58,26 @@ func TestMsgpackStringsCrossTheFixstrBoundary(t *testing.T) {
 		t.Fatalf("str8 encoding wrong: %x", got[:4])
 	}
 }
+
+func TestMsgpackBin32RoundTrip(t *testing.T) {
+	const n = 70000
+	in := make([]byte, n)
+	for i := range in {
+		in[i] = byte(i * 31)
+	}
+	enc := Encode(in)
+	if enc[0] != 0xc6 {
+		t.Fatalf("tag = 0x%x, want 0xc6 (bin32)", enc[0])
+	}
+	if len(enc) != 5+n {
+		t.Fatalf("encoded len = %d, want %d", len(enc), 5+n)
+	}
+	dec, err := Decode(enc)
+	if err != nil {
+		t.Fatalf("decode failed: %v", err)
+	}
+	got, ok := dec.([]byte)
+	if !ok || !bytes.Equal(got, in) {
+		t.Fatalf("round-trip mismatch (ok=%v, len=%d)", ok, len(got))
+	}
+}

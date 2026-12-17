@@ -141,6 +141,12 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.consoleSvc().SavesProxy(w, r)
 		return
 	}
+	if strings.Contains(host, ".acbaa.srv.nintendo.net") {
+		// Animal Crossing web API and resource uploads: dream chunks and HHN
+		// resort payloads exceed the shared 1 MiB body limit below.
+		s.acbaaSvc().HandleStream(w, r)
+		return
+	}
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	if debug && !strings.HasPrefix(r.URL.Path, "/avatar/") {
 		// No PIN either: parental controls carry one in both directions.
@@ -221,11 +227,6 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// NX_BCAT_URL forwards whatever still lands here (split.go). Without it, nothing.
 		log.Printf("[nx-baas] bcat host %s%s -> 404: BCAT is served by nx-bcat (NX_BCAT_URL unset)", host, redact.Path(r.URL.Path))
 		httpx.WriteJSON(w, 404, map[string]any{})
-	case strings.Contains(host, ".acbaa.srv.nintendo.net"):
-		// Animal Crossing web API (acbaa.go): island registration. Before
-		// this it fell into the catch-all 404 and ACNH errored (2219-xxxx)
-		// before ever reaching NEX.
-		s.acbaaSvc().Handle(w, r, body)
 	case strings.Contains(host, ".tabiji.srv.nintendo.net"):
 		// Firmware 23's play-history upload (tabiji.go).
 		s.consoleSvc().Tabiji(w, r, body)

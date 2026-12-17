@@ -40,7 +40,14 @@ CREATE TABLE IF NOT EXISTS nxbaas_presence (
   base_version timestamptz NOT NULL,
   patch jsonb NOT NULL,
   PRIMARY KEY(document,user_id)
-)`
+);
+CREATE TABLE IF NOT EXISTS nxbaas_blobs (
+  key        text PRIMARY KEY,
+  owner_id   text NOT NULL DEFAULT '',
+  data       bytea NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS nxbaas_blobs_owner_idx ON nxbaas_blobs (owner_id) WHERE owner_id <> ''`
 
 // Open connects (small pool) and creates the table.
 func Open(ctx context.Context, url string) (*DB, error) {
@@ -160,4 +167,75 @@ func WritePresence(path, userID string, patch []byte) error {
 		return errors.New("presence snapshot missing")
 	}
 	return err
+}
+
+// PutBlob stores a binary object in Postgres (nxbaas_blobs). Caller must check Default != nil.
+func PutBlob(key, ownerID string, data []byte) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	_, err := Default.pool.Exec(ctx, `INSERT INTO nxbaas_blobs(key,owner_id,data,updated_at)
+ VALUES($1,$2,$3,now())
+ ON CONFLICT(key) DO UPDATE SET owner_id=EXCLUDED.owner_id,data=EXCLUDED.data,updated_at=now()`,
+		key, ownerID, data)
+	return err
+}
+
+// GetBlob reads a binary object from Postgres (nxbaas_blobs). Returns (nil, false, nil) when missing.
+func GetBlob(key string) ([]byte, bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	var data []byte
+	err := Default.pool.QueryRow(ctx, `SELECT data FROM nxbaas_blobs WHERE key=$1`, key).Scan(&data)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, false, nil
+		}
+		return nil, false, err
+	}
+	return data, true, nil
+}
+
+// DeleteBlob removes a single binary object from Postgres (nxbaas_blobs).
+func DeleteBlob(key string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	_, err := Default.pool.Exec(ctx, `DELETE FROM nxbaas_blobs WHERE key=$1`, key)
+	return err
+}
+
+// RenameBlob moves a binary object from oldKey to newKey within Postgres, replacing newKey if present.
+// Returns (false, nil) when oldKey does not exist.
+func RenameBlob(oldKey, newKey, ownerID string) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tx, err := Default.pool.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `DELETE FROM nxbaas_blobs WHERE key=$1`, newKey); err != nil {
+		return false, err
+	}
+	tag, err := tx.Exec(ctx, `UPDATE nxbaas_blobs SET key=$2, owner_id=$3, updated_at=now() WHERE key=$1`, oldKey, newKey, ownerID)
+	if err != nil {
+		return false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+// DeleteBlobsByOwner removes every binary object owned by ownerID and returns the count deleted.
+func DeleteBlobsByOwner(ownerID string) (int64, error) {
+	if ownerID == "" {
+		return 0, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tag, err := Default.pool.Exec(ctx, `DELETE FROM nxbaas_blobs WHERE owner_id=$1`, ownerID)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
 }
