@@ -26,6 +26,7 @@ type CatalogDesign struct {
 	Pro              bool   `json:"pro"`
 	DesignType       string `json:"design_type,omitempty"`
 	Lang             string `json:"lang,omitempty"`
+	OfficialFlag     bool   `json:"official_flag"`
 	Digest           string `json:"digest"`
 	CreatedAt        int64  `json:"created_at"`
 	UpdatedAt        int64  `json:"updated_at"`
@@ -58,6 +59,7 @@ type CatalogResort struct {
 	StructureKind uint64 `json:"structure_kind"`
 	VisitCount    uint64 `json:"visit_count"`
 	Lang          string `json:"lang,omitempty"`
+	OfficialFlag  bool   `json:"official_flag"`
 	Digest        string `json:"digest"`
 	CreatedAt     int64  `json:"created_at"`
 	UpdatedAt     int64  `json:"updated_at"`
@@ -105,6 +107,7 @@ func (s *Service) Catalog() CatalogSnapshot {
 			Pro:              d.Pro,
 			DesignType:       d.DesignType,
 			Lang:             d.Lang,
+			OfficialFlag:     d.Owner == DefaultOfficialSwitchUID,
 			Digest:           d.Digest,
 			CreatedAt:        d.CreatedAt,
 			UpdatedAt:        d.UpdatedAt,
@@ -127,7 +130,7 @@ func (s *Service) Catalog() CatalogSnapshot {
 			LandName:     landName,
 			OwnerName:    s.acbaaNames[d.Owner].User,
 			Lang:         d.Lang,
-			OfficialFlag: d.OfficialFlag,
+			OfficialFlag: d.OfficialFlag || d.Owner == DefaultOfficialSwitchUID,
 			Digest:       d.Digest,
 			CreatedAt:    d.CreatedAt,
 			ContentID:    d.ContentID,
@@ -151,6 +154,7 @@ func (s *Service) Catalog() CatalogSnapshot {
 			StructureKind: r.StructureKind,
 			VisitCount:    r.VisitCount,
 			Lang:          r.Lang,
+			OfficialFlag:  r.Owner == DefaultOfficialSwitchUID,
 			Digest:        r.Digest,
 			CreatedAt:     r.CreatedAt,
 			UpdatedAt:     r.UpdatedAt,

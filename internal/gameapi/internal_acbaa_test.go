@@ -1,6 +1,7 @@
 package gameapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -60,5 +61,46 @@ func TestAcbaaInternalAuthAndCatalog(t *testing.T) {
 	h.ServeHTTP(w, req)
 	if w.Code != http.StatusNotFound {
 		t.Fatalf("disallowed blob = %d, want 404", w.Code)
+	}
+
+	// Gift drop POST + GET status.
+	payload, _ := json.Marshal(acbaa.GiftDropRequest{
+		EventID:    "official:acnh-gift:test-1",
+		Channel:    acbaa.GiftChannelMessageCards,
+		Header:     "Hi!",
+		Body:       "Weekend gift test",
+		Footer:     "Pakka",
+		ItemID:     0x1c2b,
+		Targets:    []uint64{0x123456789abcdef0},
+		TargetMode: "explicit",
+	})
+	w = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodPost, "/internal/acbaa/gift-drops", bytes.NewReader(payload))
+	req.Header.Set("X-Internal-Key", "test-secret-key")
+	h.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("gift-drops POST = %d: %s", w.Code, w.Body.String())
+	}
+	var dropRes acbaa.GiftDropResult
+	if err := json.Unmarshal(w.Body.Bytes(), &dropRes); err != nil {
+		t.Fatalf("decode gift-drops response: %v", err)
+	}
+	if dropRes.DeliveredCount != 1 {
+		t.Fatalf("delivered = %d, want 1", dropRes.DeliveredCount)
+	}
+
+	w = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/internal/acbaa/gift-drops/official:acnh-gift:test-1", nil)
+	req.Header.Set("X-Internal-Key", "test-secret-key")
+	h.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("gift-drops GET = %d: %s", w.Code, w.Body.String())
+	}
+	var statusView acbaa.GiftDropStatusView
+	if err := json.Unmarshal(w.Body.Bytes(), &statusView); err != nil {
+		t.Fatalf("decode status: %v", err)
+	}
+	if statusView.DeliveredCount != 1 || statusView.EventID != "official:acnh-gift:test-1" {
+		t.Fatalf("unexpected status view: %+v", statusView)
 	}
 }

@@ -289,14 +289,31 @@ func (s *Service) acbaaWebServiceStatus(w http.ResponseWriter, r *http.Request, 
 }
 
 func (s *Service) acbaaDeleteRewards(w http.ResponseWriter, r *http.Request, body []byte) {
-	if s.acbaaCallerUID(r) == 0 {
+	me := s.acbaaCallerUID(r)
+	if me == 0 {
 		acbaaError(w, 401, "4001")
 		return
 	}
-	if _, err := msgpack.Decode(body); err != nil {
+	v, err := msgpack.Decode(body)
+	doc, ok := v.(map[string]any)
+	if err != nil || !ok {
 		acbaaError(w, 400, "3000")
 		return
 	}
+	ids, _ := doc["id_list"].([]any)
+	removed := 0
+	s.mu.Lock()
+	for _, raw := range ids {
+		id := msgpack.UintOf(raw)
+		if rw, exists := s.acbaaRewardItems[id]; exists && rw.To == me {
+			delete(s.acbaaRewardItems, id)
+			removed++
+		}
+	}
+	if removed > 0 {
+		s.acbaaSaveLocked()
+	}
+	s.mu.Unlock()
 	w.WriteHeader(200)
 }
 

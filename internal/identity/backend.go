@@ -5,11 +5,19 @@
 package identity
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/url"
 	"time"
 )
+
+// OfficialPreferencesChecker is optionally implemented by core-backed identity
+// backends to query whether a Switch user (by 64-bit NSA ID) has opted out of
+// official PakkaOfficial weekend event gifts.
+type OfficialPreferencesChecker interface {
+	OptOutOfficialGifts(ctx context.Context, nsaID uint64) (bool, error)
+}
 
 // Errors the backends translate core failures into, so the HTTP layer maps
 // them without knowing which backend answered. The core remains canonical;

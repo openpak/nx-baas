@@ -962,3 +962,39 @@ func (b *OpenpakBackend) AccountFor(pid uint64) string {
 
 	return b.Proj.ByPID[pid]
 }
+
+// OptOutOfficialGifts checks the OpenPak account core preferences for the
+// Switch account identified by its 64-bit NSA ID (16-char lowercase hex in
+// adapter_links). If the account cannot be resolved or preferences cannot be
+// read, returns false and the underlying error so callers can log and decide.
+func (b *OpenpakBackend) OptOutOfficialGifts(ctx context.Context, nsaID uint64) (bool, error) {
+	if b == nil || b.IdentityClient == nil || nsaID == 0 {
+		return false, nil
+	}
+	baasHex := fmt.Sprintf("%016x", nsaID)
+	var accountID string
+	if b.Proj != nil {
+		b.Proj.Mu.Lock()
+		accountID = b.Proj.ByBaas[baasHex]
+		if accountID == "" {
+			accountID = b.Proj.ByPID[nsaID]
+		}
+		b.Proj.Mu.Unlock()
+	}
+	if accountID == "" && b.Links != nil {
+		if res, err := b.Links.GetLinkBySubject(ctx, &accountv1.GetLinkBySubjectRequest{
+			Namespace: b.Namespace,
+			SubjectId: baasHex,
+		}); err == nil && res != nil {
+			accountID = res.GetAccountId()
+		}
+	}
+	if accountID == "" {
+		return false, nil
+	}
+	resp, err := b.IdentityClient.GetPreferences(ctx, &accountv1.GetPreferencesRequest{AccountId: accountID})
+	if err != nil {
+		return false, err
+	}
+	return resp.GetOptOutOfficialGifts(), nil
+}

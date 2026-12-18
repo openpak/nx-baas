@@ -97,6 +97,12 @@ func (s *Service) Erase(uids []uint64) (int, error) {
 			rows++
 		}
 	}
+	for id, rw := range s.acbaaRewardItems {
+		if gone[rw.To] {
+			delete(s.acbaaRewardItems, id)
+			rows++
+		}
+	}
 	for id, d := range s.acbaaDreamLands {
 		if gone[d.Owner] {
 			delete(s.acbaaDreamLands, id)

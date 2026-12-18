@@ -49,6 +49,7 @@ import (
 	"nx-baas/internal/msgpack"
 	"nx-baas/internal/pgdoc"
 	"nx-baas/redact"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -557,6 +558,13 @@ func (s *Service) migrateUIDLocked(oldUID, newPID uint64) bool {
 		}
 		s.acbaaMessageCards[id] = c
 	}
+	for id, rw := range s.acbaaRewardItems {
+		if rw.To == oldUID {
+			rw.To = newPID
+			s.acbaaRewardItems[id] = rw
+			moved = true
+		}
+	}
 	for id, d := range s.acbaaDreamLands {
 		if d.Owner == oldUID {
 			d.Owner = newPID
@@ -1062,12 +1070,46 @@ func (s *Service) acbaaNotificationToken(w http.ResponseWriter, r *http.Request,
 
 // terminus already vouches the caller is an OpenPak-issued token holder at
 // the transport, and binding decisions live in the id derivation, not here.
-// acbaaRewards lists seasonal/login rewards: GET /api/v1/rewards?limit=.
-// ACNH 3.0.3 (0x6a4da4) requires count, total and rewards[] (popcount == 3).
+// acbaaRewards lists seasonal/login/official rewards: GET /api/v1/rewards?limit=.
+// ACNH 3.0.3 (0x6a4da4) requires count, total and rewards[] (popcount == 3),
+// and each reward entry has id (uint64 > 0) and body (raw msgpack <= 1024B).
 func (s *Service) acbaaRewards(w http.ResponseWriter, r *http.Request) {
+	me := s.acbaaCallerUID(r)
+	offset, limit := parsePage(r, 50, 100)
+
+	s.mu.Lock()
+	var mine []acbaaReward
+	if me != 0 {
+		for _, rw := range s.acbaaRewardItems {
+			if rw.To == me && rw.ID != 0 && len(rw.Body) > 0 && len(rw.Body) <= 1024 {
+				mine = append(mine, rw)
+			}
+		}
+	}
+	s.mu.Unlock()
+
+	sort.Slice(mine, func(i, j int) bool {
+		if mine[i].CreatedAt != mine[j].CreatedAt {
+			return mine[i].CreatedAt < mine[j].CreatedAt
+		}
+		return mine[i].ID < mine[j].ID
+	})
+	total := len(mine)
+	if offset > total {
+		offset = total
+	}
+	end := offset + limit
+	if end > total {
+		end = total
+	}
+	slice := mine[offset:end]
+	items := make([]any, 0, len(slice))
+	for _, rw := range slice {
+		items = append(items, msgpack.Raw(msgpack.Ordered("id", rw.ID, "body", rw.Body)))
+	}
 	w.Header().Set("Content-Type", "application/x-msgpack")
 	w.WriteHeader(200)
-	w.Write(msgpack.Ordered("total", 0, "count", 0, "rewards", []any{}))
+	_, _ = w.Write(msgpack.Ordered("total", total, "count", len(items), "rewards", items))
 }
 
 // acbaaWebResource takes companion-app sync uploads: PUT
@@ -1145,6 +1187,8 @@ type acbaaDisk struct {
 	FriendReqs     map[uint64]acbaaFriendReq     `json:"friend_requests,omitempty"`
 	Friends        map[uint64][]uint64           `json:"friends,omitempty"`
 	MessageCards   map[uint64]acbaaMessageCard   `json:"message_cards,omitempty"`
+	Rewards        map[uint64]acbaaReward        `json:"rewards,omitempty"`
+	GiftDrops      map[string]acbaaGiftDrop      `json:"gift_drops,omitempty"`
 	DreamLands     map[uint64]acbaaDreamLand     `json:"dream_lands,omitempty"`
 	DreamHistory   map[uint64][]uint64           `json:"dream_history,omitempty"`
 	UploadTickets  map[string]acbaaUploadTicket  `json:"upload_tickets,omitempty"`
@@ -1200,6 +1244,8 @@ func (s *Service) acbaaLoad() {
 	s.acbaaFriendReqs = disk.FriendReqs
 	s.acbaaFriendList = disk.Friends
 	s.acbaaMessageCards = disk.MessageCards
+	s.acbaaRewardItems = disk.Rewards
+	s.acbaaGiftDrops = disk.GiftDrops
 	s.acbaaDreamLands = disk.DreamLands
 	s.acbaaDreamHistory = disk.DreamHistory
 	s.acbaaUploadTickets = disk.UploadTickets
@@ -1251,6 +1297,8 @@ func (s *Service) acbaaSaveErrLocked() error {
 		FriendReqs:     s.acbaaFriendReqs,
 		Friends:        s.acbaaFriendList,
 		MessageCards:   s.acbaaMessageCards,
+		Rewards:        s.acbaaRewardItems,
+		GiftDrops:      s.acbaaGiftDrops,
 		DreamLands:     s.acbaaDreamLands,
 		DreamHistory:   s.acbaaDreamHistory,
 		UploadTickets:  s.acbaaUploadTickets,
@@ -1656,6 +1704,8 @@ type Service struct {
 	// Large binary payloads live in pgdoc nxbaas_blobs (or file/memBlobs in
 	// tests without Postgres).
 	acbaaMessageCards   map[uint64]acbaaMessageCard
+	acbaaRewardItems    map[uint64]acbaaReward
+	acbaaGiftDrops      map[string]acbaaGiftDrop
 	acbaaDreamLands     map[uint64]acbaaDreamLand
 	acbaaDreamHistory   map[uint64][]uint64
 	acbaaUploadTickets  map[string]acbaaUploadTicket
