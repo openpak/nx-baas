@@ -368,6 +368,33 @@ func TestAcbaaHappyHomeNetworkAndAuxFlow(t *testing.T) {
 		t.Fatalf("unexpected profile: %v", prof)
 	}
 
+	// Real ACNH PUTs PascalCase/prefixed keys (mPNm, mGender, mCoordinatorGrade,
+	// mPromotionColor, mDesignAuthorId). Verify both direct GET and hydration of
+	// an already-stored record whose struct fields are zero.
+	if w := doAcbaa(t, s, http.MethodPut, fmt.Sprintf("%s/api/v1/resort_planners/%d/profile", base, plannerID), alice, map[string]any{
+		"mPNm":                 "Sploob",
+		"mGender":              uint64(2),
+		"mCoordinatorGrade":    uint64(3),
+		"mPromotionColor":      uint64(5),
+		"mDesignAuthorId":      uint64(999900001111),
+		"mIsDiscloseRecommend": true,
+	}); w.Code != 200 {
+		t.Fatalf("update PascalCase profile = %d", w.Code)
+	}
+	s.mu.Lock()
+	p := s.acbaaResortPlanners[plannerID]
+	p.Name, p.Gender, p.Grade, p.PromotionColor, p.DesignAuthorID = "", 0, 0, 0, 0
+	s.acbaaResortPlanners[plannerID] = p
+	s.mu.Unlock()
+	w = doAcbaa(t, s, http.MethodGet, fmt.Sprintf("%s/api/v1/resort_planners/%d/profile", base, plannerID), bob, nil)
+	if w.Code != 200 {
+		t.Fatalf("get hydrated profile = %d", w.Code)
+	}
+	prof = decodeMap(t, w.Body.Bytes())
+	if prof["name"] != "Sploob" || msgpack.UintOf(prof["gender"]) != 2 || msgpack.UintOf(prof["grade"]) != 3 || msgpack.UintOf(prof["promotion_color"]) != 5 {
+		t.Fatalf("unexpected hydrated profile: %v", prof)
+	}
+
 	// Follows: remove on nil map is safe (no panic), add, list, remove.
 	if w := doAcbaa(t, s, http.MethodDelete, fmt.Sprintf("%s/api/v1/resort_planner_follows/%d", base, bob), bob, map[string]any{"ids": []any{plannerID}}); w.Code != 200 {
 		t.Fatalf("empty unfollow = %d", w.Code)

@@ -11,6 +11,11 @@
 Generated from git history on 2026-09-15. `git log` stays the source
 of truth; this file is the readable summary.
 
+## v0.63.1 — 2026-12-18
+
+- Animal Crossing: New Horizons (`internal/acbaa/acbaa_resorts.go`, `openpak/prds#582`):
+  - Map ACNH's PascalCase/prefixed Happy Home Network profile `PUT` keys (`mPNm`, `mGender`, `mCoordinatorGrade`, `mPromotionColor`, `mDesignAuthorId`) alongside the existing snake_case fallbacks, and hydrate stored profiles from `ProfileRaw` on read so existing designer profiles report their real grade (e.g. Famous Designer instead of Aspiring Designer) immediately.
+
 ## v0.63.0 — 2026-12-17
 
 - Animal Crossing: New Horizons (`internal/acbaa/`, `internal/msgpack/`, `internal/pgdoc/`, `routes.go`, `openpak/prds#582`):

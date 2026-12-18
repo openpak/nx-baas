@@ -109,6 +109,7 @@ func (s *Service) acbaaGetResortPlannerProfile(w http.ResponseWriter, r *http.Re
 	// Merge stored raw profile fields (0x1e04d10 reads $.gender, $.name,
 	// $.user_icon, $.grade, $.total_visit_count, $.promotion_color) with live
 	// counters and icon so callers always receive valid msgpack.
+	p = hydratePlanner(p)
 	out := map[string]any{}
 	if len(p.ProfileRaw) > 0 {
 		if v, err := msgpack.Decode(p.ProfileRaw); err == nil {
@@ -176,21 +177,7 @@ func (s *Service) acbaaUpdateResortPlannerProfile(w http.ResponseWriter, r *http
 		return
 	}
 	p.ProfileRaw = append([]byte(nil), body...)
-	if name, ok := doc["name"].(string); ok && name != "" {
-		p.Name = truncateUTF8(name, 0x28)
-	}
-	if _, ok := doc["gender"]; ok {
-		p.Gender = msgpack.UintOf(doc["gender"])
-	}
-	if _, ok := doc["grade"]; ok {
-		p.Grade = msgpack.UintOf(doc["grade"])
-	}
-	if _, ok := doc["promotion_color"]; ok {
-		p.PromotionColor = msgpack.UintOf(doc["promotion_color"])
-	}
-	if _, ok := doc["design_author_id"]; ok {
-		p.DesignAuthorID = msgpack.UintOf(doc["design_author_id"])
-	}
+	applyPlannerProfile(&p, doc)
 	if icon, ok := doc["user_icon"].([]byte); ok && len(icon) > 0 {
 		if s.acbaaUserIcons == nil {
 			s.acbaaUserIcons = map[uint64][]byte{}
@@ -234,18 +221,19 @@ func (s *Service) acbaaListResortFollows(w http.ResponseWriter, r *http.Request)
 	}
 	out := make([]any, 0, end-offset)
 	for _, e := range entries[offset:end] {
+		ep := hydratePlanner(e.p)
 		icon := e.icon
 		if icon == nil {
 			icon = []byte{}
 		}
-		reg := e.p.RegisteredAt
+		reg := ep.RegisteredAt
 		if reg == 0 {
 			reg = 1
 		}
 		out = append(out, msgpack.Raw(msgpack.Ordered(
-			"id", e.p.ID,
-			"name", truncateUTF8(e.p.Name, 0x28),
-			"gender", e.p.Gender,
+			"id", ep.ID,
+			"name", truncateUTF8(ep.Name, 0x28),
+			"gender", ep.Gender,
 			"user_icon", icon,
 			"registered_at", reg,
 		)))
@@ -706,7 +694,7 @@ func (s *Service) acbaaSearchResorts(w http.ResponseWriter, r *http.Request) {
 	headers := make([]any, 0, end-offset)
 	for _, rw := range matched[offset:end] {
 		res := rw.resort
-		p := rw.planner
+		p := hydratePlanner(rw.planner)
 		resBase := fmt.Sprintf("%s/resources/resorts/%d/", base, res.ID)
 		pairs := []any{
 			"id", res.ID,
@@ -753,6 +741,48 @@ func (s *Service) acbaaSearchResorts(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-msgpack")
 	w.WriteHeader(200)
 	_, _ = w.Write(msgpack.Ordered("total", total, "count", len(headers), "headers", headers))
+}
+
+func applyPlannerProfile(p *acbaaResortPlanner, doc map[string]any) {
+	// ACNH PUTs PascalCase/prefixed keys (mPNm, mGender, mCoordinatorGrade,
+	// mPromotionColor, mDesignAuthorId) while GET responses use snake_case.
+	if name, ok := doc["mPNm"].(string); ok && name != "" {
+		p.Name = truncateUTF8(name, 0x28)
+	} else if name, ok := doc["name"].(string); ok && name != "" {
+		p.Name = truncateUTF8(name, 0x28)
+	}
+	if v, ok := doc["mGender"]; ok {
+		p.Gender = msgpack.UintOf(v)
+	} else if v, ok := doc["gender"]; ok {
+		p.Gender = msgpack.UintOf(v)
+	}
+	if v, ok := doc["mCoordinatorGrade"]; ok {
+		p.Grade = msgpack.UintOf(v)
+	} else if v, ok := doc["grade"]; ok {
+		p.Grade = msgpack.UintOf(v)
+	}
+	if v, ok := doc["mPromotionColor"]; ok {
+		p.PromotionColor = msgpack.UintOf(v)
+	} else if v, ok := doc["promotion_color"]; ok {
+		p.PromotionColor = msgpack.UintOf(v)
+	}
+	if v, ok := doc["mDesignAuthorId"]; ok {
+		p.DesignAuthorID = msgpack.UintOf(v)
+	} else if v, ok := doc["design_author_id"]; ok {
+		p.DesignAuthorID = msgpack.UintOf(v)
+	}
+}
+
+func hydratePlanner(p acbaaResortPlanner) acbaaResortPlanner {
+	if len(p.ProfileRaw) == 0 {
+		return p
+	}
+	if v, err := msgpack.Decode(p.ProfileRaw); err == nil {
+		if m, ok := v.(map[string]any); ok {
+			applyPlannerProfile(&p, m)
+		}
+	}
+	return p
 }
 
 func parseResortMeta(meta []byte) (uint64, string) {
