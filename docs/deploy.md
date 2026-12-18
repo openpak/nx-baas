@@ -37,11 +37,13 @@ ask this one about accounts on `/internal/identity` (game-API listener, strict
 
 ## PlayFab forwarding
 
-PlayFab is a separate service under `servers/playfab`. Set
+PlayFab is a separate service under `platforms/switch/games/playfab`. Set
 `NX_PLAYFAB_URL=http://openpak-playfab:22650` to forward Core Keeper
-(`94845.playfabapi.com`) and Minecraft Bedrock (`20ca2.playfabapi.com`) before
-body/debug logging. Deploy playfab v0.4.3 or later first for Minecraft Nintendo
-service-account login and entity tokens. Titles without a configured route
+(`94845.playfabapi.com`), Minecraft Bedrock (`20ca2.playfabapi.com`), Super
+Animal Royale (`d36d.playfabapi.com`), and Grounded (`db8c6.playfabapi.com`)
+before body/debug logging. Deploy playfab v0.4.3 or later first for Minecraft
+Nintendo service-account login and entity tokens. Titles without a configured
+route
 still receive the SDK's 503 envelope. `/internal/switch/identity` returns the
 verified `application_id` when called with an `id_token`; PID/openpak lookups
 do not assert application scope.

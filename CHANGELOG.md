@@ -13,6 +13,7 @@ of truth; this file is the readable summary.
 
 ## Unreleased
 
+- PlayFab forwarding (`routes.go`): forward Grounded (`db8c6.playfabapi.com`, TitleId `DB8C6`) to `NX_PLAYFAB_URL` alongside Core Keeper (`94845`), Minecraft Bedrock (`20ca2`), and Super Animal Royale (`d36d`).
 - **Switch Community DM BFF & Lhub Messages tab (openpak/prds#586):** added same-origin
   `/_openpak/chat/*` routes (`conversations`, `messages`, `events` long-poll omitting bodies, and
   scoped RS256 `chat:dm` `device-token`) backed by `openpak.chat.v1.Chat` gRPC (optional/fail-soft
