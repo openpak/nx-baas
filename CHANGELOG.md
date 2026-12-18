@@ -11,6 +11,10 @@
 Generated from git history on 2026-09-15. `git log` stays the source
 of truth; this file is the readable summary.
 
+## v0.64.2 — 2026-12-18
+
+- PlayFab forwarding (`routes.go`): forward Super Animal Royale (`d36d.playfabapi.com`, TitleId `D36D`) to `NX_PLAYFAB_URL` alongside Core Keeper (`94845`) and Minecraft Bedrock (`20ca2`).
+
 ## v0.64.1 — 2026-12-18
 
 - Animal Crossing: New Horizons (`internal/acbaa/`, `openpak/prds#589`):
