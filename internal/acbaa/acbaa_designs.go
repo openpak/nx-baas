@@ -92,6 +92,12 @@ func (s *Service) acbaaRegisterDesignPlayer(w http.ResponseWriter, r *http.Reque
 		Name:         reqName,
 		RegisteredAt: time.Now().Unix(),
 	}
+	for pid, p := range s.acbaaResortPlanners {
+		if p.Owner == owner && p.DesignAuthorID == 0 {
+			p.DesignAuthorID = id
+			s.acbaaResortPlanners[pid] = p
+		}
+	}
 	s.acbaaSaveLocked()
 	s.mu.Unlock()
 	log.Printf("[acbaa] design player created id=%s owner=%s", redact.Tag(id), redact.Tag(owner))

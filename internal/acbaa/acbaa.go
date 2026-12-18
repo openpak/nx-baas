@@ -340,7 +340,14 @@ func (s *Service) acbaaRegisterLand(w http.ResponseWriter, r *http.Request, body
 	if displayID >= 0 && displayID <= 255 {
 		rec.DisplayID = uint8(displayID)
 	}
+	rec.UpdatedAt = time.Now().Unix()
 	s.acbaaNames[uid] = rec
+	if s.acbaaUserLand == nil {
+		s.acbaaUserLand = map[uint64]uint64{}
+	}
+	if inAppID != 0 {
+		s.acbaaUserLand[uid] = inAppID
+	}
 	s.acbaaSaveLocked()
 	s.mu.Unlock()
 	log.Printf("[acbaa] register land name=%s display_id=%s in_app_id=%s region=%d hemisphere=%d bearer=%s",
@@ -936,6 +943,13 @@ func (s *Service) acbaaBindUserLand(w http.ResponseWriter, r *http.Request, body
 		s.acbaaUserLand = map[uint64]uint64{}
 	}
 	s.acbaaUserLand[uid] = landID
+	if s.acbaaNames == nil {
+		s.acbaaNames = map[uint64]acbaaNames{}
+	}
+	if rec, ok := s.acbaaNames[uid]; ok {
+		rec.UpdatedAt = time.Now().Unix()
+		s.acbaaNames[uid] = rec
+	}
 	s.acbaaSaveLocked()
 	s.mu.Unlock()
 	// Bare 200: no response body is documented for any PUT on this API.
@@ -983,14 +997,44 @@ func (s *Service) acbaaUpdatedAddresses(w http.ResponseWriter, r *http.Request, 
 		http.Error(w, "want map", 400)
 		return
 	}
-	n := 0
-	if ids, ok := params["user_ids"].([]any); ok {
-		n = len(ids)
+	since := msgpack.IntOf(params["since"])
+	ids, _ := params["user_ids"].([]any)
+	now := time.Now().Unix()
+	addrs := []any{}
+	s.mu.Lock()
+	for _, raw := range ids {
+		reqUID := msgpack.UintOf(raw)
+		if reqUID == 0 {
+			continue
+		}
+		uid := reqUID
+		if mapped, ok := s.acbaaUIDMap[reqUID]; ok && mapped != 0 {
+			uid = mapped
+		}
+		rec := s.acbaaNames[uid]
+		landID := s.acbaaUserLand[uid]
+		if landID == 0 || rec.Land == "" {
+			continue
+		}
+		if since > 0 && rec.UpdatedAt > 0 && rec.UpdatedAt <= since {
+			continue
+		}
+		if since > 0 && rec.UpdatedAt == 0 {
+			continue
+		}
+		addrs = append(addrs, msgpack.Raw(msgpack.Ordered(
+			"user_id", uid,
+			"id", landID,
+			"name", truncateUTF8(rec.Land, 0x29),
+			"display_id", uint64(rec.DisplayID),
+			"in_app_id", uint64(uint32(landID)),
+		)))
 	}
-	log.Printf("[acbaa] updated addresses for %d user(s)", n)
+	s.mu.Unlock()
+	log.Printf("[acbaa] updated addresses for %d user(s) -> %d hit(s)", len(ids), len(addrs))
 	w.Header().Set("Content-Type", "application/x-msgpack")
 	w.WriteHeader(200)
-	w.Write(msgpack.Encode(map[string]any{"accessed_at": time.Now().Unix(), "addresses": []any{}}))
+	w.Write(msgpack.Ordered("accessed_at", now, "addresses", addrs))
 }
 
 // /api/v1/notification_tokens takes {token: String} (observed 2026-09-21:
@@ -1128,6 +1172,7 @@ type acbaaNames struct {
 	User      string `json:"user"`
 	Land      string `json:"land"`
 	DisplayID uint8  `json:"display_id,omitempty"`
+	UpdatedAt int64  `json:"updated_at,omitempty"`
 }
 
 // acbaaLoad reads the store file if there is one; a missing file is a fresh

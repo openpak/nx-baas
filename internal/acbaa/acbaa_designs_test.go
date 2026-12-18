@@ -289,3 +289,48 @@ func TestAcbaaDesignsPersistenceAndErase(t *testing.T) {
 		t.Fatal("design body blob remained after Erase")
 	}
 }
+
+func TestAcbaaUpdatedAddressesLiveAndSince(t *testing.T) {
+	s := testServer(t)
+	const alice = uint64(6001)
+
+	w := doAcbaa(t, s, http.MethodPost, "/api/v1/lands", alice, map[string]any{
+		"name":       "Maple",
+		"display_id": uint64(3),
+		"in_app_id":  uint64(11223344),
+		"region":     uint64(0),
+		"hemisphere": uint64(0),
+	})
+	if w.Code != 200 {
+		t.Fatalf("register land = %d", w.Code)
+	}
+
+	// since=0 returns Maple.
+	w = doAcbaa(t, s, http.MethodPost, "/api/v1/lands/updated_addresses", alice, map[string]any{
+		"user_ids": []any{alice, uint64(999999)},
+		"since":    int64(0),
+	})
+	if w.Code != 200 {
+		t.Fatalf("updated_addresses = %d", w.Code)
+	}
+	resp := decodeMap(t, w.Body.Bytes())
+	addrs, _ := resp["addresses"].([]any)
+	if len(addrs) != 1 {
+		t.Fatalf("addrs len = %d, want 1", len(addrs))
+	}
+	a0 := addrs[0].(map[string]any)
+	if a0["name"] != "Maple" || msgpack.UintOf(a0["id"]) != 11223344 || msgpack.UintOf(a0["display_id"]) != 3 {
+		t.Fatalf("unexpected addr: %#v", a0)
+	}
+
+	// since=accessed_at filters it out.
+	since := msgpack.IntOf(resp["accessed_at"])
+	w = doAcbaa(t, s, http.MethodPost, "/api/v1/lands/updated_addresses", alice, map[string]any{
+		"user_ids": []any{alice},
+		"since":    since,
+	})
+	addrs, _ = decodeMap(t, w.Body.Bytes())["addresses"].([]any)
+	if len(addrs) != 0 {
+		t.Fatalf("expected 0 addrs after since=%d, got %d", since, len(addrs))
+	}
+}

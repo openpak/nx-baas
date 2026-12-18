@@ -11,6 +11,12 @@
 Generated from git history on 2026-09-15. `git log` stays the source
 of truth; this file is the readable summary.
 
+## v0.64.1 — 2026-12-18
+
+- Animal Crossing: New Horizons (`internal/acbaa/`, `openpak/prds#589`):
+  - Populate `POST /api/v1/lands/updated_addresses` with real island address records (`user_id`, `id`, `name`, `display_id`, `in_app_id`) filtered by `since`, so friends' island names and addresses stay in sync for postcards and best-friend lists.
+  - Link newly registered Custom Designs creator IDs (`design_author_id`) onto existing Happy Home Network planner profiles automatically.
+
 ## v0.64.0 — 2026-12-18
 
 - Animal Crossing: New Horizons (`internal/acbaa/`, `internal/gameapi/`, `openpak/prds#589`):
