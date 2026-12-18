@@ -144,6 +144,24 @@ func (s *Service) Erase(uids []uint64) (int, error) {
 			rows++
 		}
 	}
+	goneDesignPlayers := map[uint64]bool{}
+	for id, dp := range s.acbaaDesignPlayers {
+		if gone[dp.Owner] {
+			goneDesignPlayers[id] = true
+			delete(s.acbaaDesignPlayers, id)
+			rows++
+		}
+	}
+	for id, d := range s.acbaaDesigns {
+		if gone[d.Owner] || goneDesignPlayers[d.DesignPlayerID] {
+			delete(s.acbaaDesigns, id)
+			prefix := fmt.Sprintf("design/%d/", id)
+			for _, part := range []string{"body", "meta", "net_image", "preview_image"} {
+				dropBlobs = append(dropBlobs, prefix+part)
+			}
+			rows++
+		}
+	}
 	err := s.acbaaSaveErrLocked()
 	s.mu.Unlock()
 

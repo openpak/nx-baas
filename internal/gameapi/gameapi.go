@@ -460,6 +460,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("/internal/identity/accounts/", s.identityAccounts)
 	mux.HandleFunc("/internal/identity/presence", s.identityPresence)
 	mux.HandleFunc("/internal/identity/presence/renew", s.identityPresence)
+	mux.HandleFunc("/internal/acbaa/", s.acbaaInternal)
 	if s.PenneFwd != nil {
 		// Penne's API is nx-penne's; a caller still pointed here is forwarded.
 		mux.Handle("/internal/penne/", s.PenneFwd)

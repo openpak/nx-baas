@@ -11,6 +11,13 @@
 Generated from git history on 2026-09-15. `git log` stays the source
 of truth; this file is the readable summary.
 
+## v0.64.0 — 2026-12-18
+
+- Animal Crossing: New Horizons (`internal/acbaa/`, `internal/gameapi/`, `openpak/prds#589`):
+  - Add Custom Designs Portal endpoints: creator registration (`POST /api/v1/design_players`), publishing (`POST /api/v1/designs`), search and header listing (`GET /api/v2/designs` with all 13 strict header fields, `with_binaries`, and `q[player_id]`, `q[player_ids]`, `q[design_id]`, `q[pro]`, `q[title]`, `q[type]` filters), body download (`GET /api/v1/designs/<id>`), owner-checked metadata/body update (`PUT /api/v1/designs/<id>`), deletion (`DELETE /api/v1/designs/<id>`), download feedback (`POST /api/v1/designs/<id>/feedback`), legacy design stubs (`/api/v1/legacy_designs`), and unauthenticated blob serving under `/resources/designs/<id>/`.
+  - Persist `display_id` on island registration so design address headers include it, and extend `acbaa` disk persistence, UID migration, and GDPR `Erase` to cover design players, designs, and owned blobs.
+  - Expose read-only internal catalog endpoints (`GET /internal/acbaa/catalog` and allowlisted `GET /internal/acbaa/blobs/{design|resort}/{id}/{part}`) on the game API listener guarded by the internal key for OpenCrossing.
+
 ## v0.63.1 — 2026-12-18
 
 - Animal Crossing: New Horizons (`internal/acbaa/acbaa_resorts.go`, `openpak/prds#582`):

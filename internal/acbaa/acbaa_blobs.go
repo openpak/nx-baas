@@ -302,6 +302,8 @@ func (s *Service) acbaaHandleResource(w http.ResponseWriter, r *http.Request) {
 			blobRel = "dream/" + strings.TrimPrefix(cleaned, "dreams/")
 		case strings.HasPrefix(cleaned, "resorts/"):
 			blobRel = "resort/" + strings.TrimPrefix(cleaned, "resorts/")
+		case strings.HasPrefix(cleaned, "designs/"):
+			blobRel = "design/" + strings.TrimPrefix(cleaned, "designs/")
 		default:
 			http.NotFound(w, r)
 			return

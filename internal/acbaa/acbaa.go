@@ -194,6 +194,47 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request, body []byte) {
 		s.acbaaDeleteResort(w, r)
 		return
 	}
+	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/design_players" {
+		s.acbaaRegisterDesignPlayer(w, r, body)
+		return
+	}
+	if r.Method == http.MethodPost && r.URL.Path == "/api/v1/designs" {
+		s.acbaaPostDesign(w, r, body)
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/api/v2/designs" {
+		s.acbaaSearchDesigns(w, r)
+		return
+	}
+	if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/designs/") &&
+		strings.HasSuffix(r.URL.Path, "/feedback") {
+		s.acbaaDesignFeedback(w, r, body)
+		return
+	}
+	if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/designs/") {
+		s.acbaaGetDesign(w, r)
+		return
+	}
+	if r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/v1/designs/") {
+		s.acbaaUpdateDesign(w, r, body)
+		return
+	}
+	if r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/v1/designs/") {
+		s.acbaaDeleteDesign(w, r)
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == "/api/v1/legacy_designs" {
+		s.acbaaListLegacyDesigns(w, r)
+		return
+	}
+	if r.Method == http.MethodDelete && r.URL.Path == "/api/v1/legacy_designs" {
+		s.acbaaDeleteLegacyDesigns(w, r, body)
+		return
+	}
+	if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/legacy_designs/") {
+		s.acbaaGetLegacyDesign(w, r)
+		return
+	}
 	if r.Method == http.MethodGet && r.URL.Path == "/api/v1/friend_requests" {
 		s.acbaaFriendRequests(w, r)
 		return
@@ -296,6 +337,9 @@ func (s *Service) acbaaRegisterLand(w http.ResponseWriter, r *http.Request, body
 	}
 	rec := s.acbaaNames[uid]
 	rec.Land = name
+	if displayID >= 0 && displayID <= 255 {
+		rec.DisplayID = uint8(displayID)
+	}
 	s.acbaaNames[uid] = rec
 	s.acbaaSaveLocked()
 	s.mu.Unlock()
@@ -544,6 +588,20 @@ func (s *Service) migrateUIDLocked(oldUID, newPID uint64) bool {
 		if res.Owner == oldUID {
 			res.Owner = newPID
 			s.acbaaResorts[id] = res
+			moved = true
+		}
+	}
+	for id, dp := range s.acbaaDesignPlayers {
+		if dp.Owner == oldUID {
+			dp.Owner = newPID
+			s.acbaaDesignPlayers[id] = dp
+			moved = true
+		}
+	}
+	for id, d := range s.acbaaDesigns {
+		if d.Owner == oldUID {
+			d.Owner = newPID
+			s.acbaaDesigns[id] = d
 			moved = true
 		}
 	}
@@ -1049,6 +1107,8 @@ type acbaaDisk struct {
 	ResortPlanners map[uint64]acbaaResortPlanner `json:"resort_planners,omitempty"`
 	ResortFollows  map[uint64][]uint64           `json:"resort_follows,omitempty"`
 	Resorts        map[uint64]acbaaResort        `json:"resorts,omitempty"`
+	DesignPlayers  map[uint64]acbaaDesignPlayer  `json:"design_players,omitempty"`
+	Designs        map[uint64]acbaaDesign        `json:"designs,omitempty"`
 	UserIcons      map[uint64][]byte             `json:"user_icons,omitempty"`
 }
 
@@ -1065,8 +1125,9 @@ type acbaaFriendReq struct {
 // acbaaNames is what the game told us about who plays where: echoed back
 // by profile_status so the game can confirm the server knows it.
 type acbaaNames struct {
-	User string `json:"user"`
-	Land string `json:"land"`
+	User      string `json:"user"`
+	Land      string `json:"land"`
+	DisplayID uint8  `json:"display_id,omitempty"`
 }
 
 // acbaaLoad reads the store file if there is one; a missing file is a fresh
@@ -1100,6 +1161,8 @@ func (s *Service) acbaaLoad() {
 	s.acbaaResortPlanners = disk.ResortPlanners
 	s.acbaaResortFollows = disk.ResortFollows
 	s.acbaaResorts = disk.Resorts
+	s.acbaaDesignPlayers = disk.DesignPlayers
+	s.acbaaDesigns = disk.Designs
 	s.acbaaUserIcons = disk.UserIcons
 	n := len(disk.Profiles)
 	// Proactive migration: every BAAS account whose earlier minted-PID records
@@ -1149,6 +1212,8 @@ func (s *Service) acbaaSaveErrLocked() error {
 		ResortPlanners: s.acbaaResortPlanners,
 		ResortFollows:  s.acbaaResortFollows,
 		Resorts:        s.acbaaResorts,
+		DesignPlayers:  s.acbaaDesignPlayers,
+		Designs:        s.acbaaDesigns,
 		UserIcons:      s.acbaaUserIcons,
 	})
 	if err != nil {
@@ -1552,6 +1617,8 @@ type Service struct {
 	acbaaResortPlanners map[uint64]acbaaResortPlanner
 	acbaaResortFollows  map[uint64][]uint64
 	acbaaResorts        map[uint64]acbaaResort
+	acbaaDesignPlayers  map[uint64]acbaaDesignPlayer
+	acbaaDesigns        map[uint64]acbaaDesign
 	acbaaUserIcons      map[uint64][]byte
 	memBlobs            map[string][]byte
 	acbaaPath           string
