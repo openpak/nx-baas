@@ -301,7 +301,7 @@ func (s *Service) DeliverGiftDrop(ctx context.Context, req GiftDropRequest) (Gif
 	}
 	channel := strings.ToLower(strings.TrimSpace(req.Channel))
 	if channel == "" {
-		channel = GiftChannelMessageCards
+		channel = GiftChannelRewards
 	}
 	if channel != GiftChannelMessageCards && channel != GiftChannelRewards {
 		return GiftDropResult{}, fmt.Errorf("unsupported channel %q (want %q or %q)", channel, GiftChannelMessageCards, GiftChannelRewards)
