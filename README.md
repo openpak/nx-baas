@@ -6,7 +6,7 @@ OpenPak's Switch BAAS Server.
 | --- | --- |
 | Network | Nintendo Switch |
 | Role | BAAS and Nintendo Account servers for a real CFW Switch: identity, friends, presence and invitations |
-| Depends on | [`nx-shop`](https://github.com/openpak/nx-shop), [`nx-penne`](https://github.com/openpak/nx-penne), [`nx-pctl`](https://github.com/openpak/nx-pctl) (required), [`nx-bcat`](https://github.com/openpak/nx-bcat) (optional), [`account`](https://github.com/openpak/account) |
+| Depends on | [`nx-shop`](https://github.com/openpak/nx-shop), [`nx-penne`](https://github.com/openpak/nx-penne), [`nx-pctl`](https://github.com/openpak/nx-pctl) (required), [`nx-bcat`](https://github.com/openpak/nx-bcat) (optional), [`chat`](https://github.com/openpak/chat) (optional), [`account`](https://github.com/openpak/account) |
 | Image | `ghcr.io/openpak/nx-baas` |
 | Licence | AGPL-3.0-only |
 
@@ -15,7 +15,7 @@ OpenPak's Switch BAAS Server.
 | Endpoint | What |
 | --- | --- |
 | `*.baas.nintendo.com`, `accounts.nintendo.com` | Identity, friends and presence for a console, and the Nintendo Account link flow |
-| `*.nso.nintendo.net` | The HOME Menu's Switch Online page |
+| `*.nso.nintendo.net` | The HOME Menu's Switch Online page (Lhub) and optional direct-message routes (`/_openpak/chat/*`) |
 | `web-*.znc.srv.nintendo.net`, `api-*.znc.srv.nintendo.net` | Voice-chat lobby page (`/lobby/`) and NEX SmartDeviceVoiceChat API (`/v1/NX/*`) |
 | `api.hac.<env>.acbaa.srv.nintendo.net` | Animal Crossing: New Horizons web API (registration, friends, postcards, Dream Islands, Happy Home Network, and resource uploads/downloads) |
 | `receive.hac.<env>.er.srv.nintendo.net` | Console error reports, forwarded to the website |

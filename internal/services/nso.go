@@ -83,6 +83,10 @@ func (s *Service) NSO(w http.ResponseWriter, r *http.Request, body []byte) {
 		s.nsoMembership(w, r)
 		return
 	}
+	if p == "/_openpak/chat" || strings.HasPrefix(p, "/_openpak/chat/") {
+		s.nsoChat(w, r, body)
+		return
+	}
 	if p == "/_openpak/diag" && r.Method == http.MethodPost {
 		// What the page saw (the keys L and R send, gamepad buttons): logged, nothing kept.
 		log.Printf("[nso] page diag: %d bytes", len(body))
@@ -94,6 +98,7 @@ func (s *Service) NSO(w http.ResponseWriter, r *http.Request, body []byte) {
 		return
 	}
 	q := r.URL.Query()
+	s.tryMintLobbyCookie(w, r)
 	log.Printf("[nso] lhub %s %s%s src_app_id=%q from=%q type=%q app_id=%q referer=%q ua=%q",
 		r.Method, host, redact.Path(p), redact.IDs(q.Get("src_app_id")), redact.IDs(q.Get("from")), redact.IDs(q.Get("type")), redact.IDs(q.Get("app_id")),
 		redact.Link(r.Referer()), redact.IDs(r.UserAgent()))
@@ -127,23 +132,7 @@ func (s *Service) ZncLobby(w http.ResponseWriter, r *http.Request, body []byte) 
 	q := r.URL.Query()
 	hasAuth := r.Header.Get("Authorization") != ""
 	hasNSA := r.Header.Get("Nintendo-Nsa-Id-Token") != ""
-	cookieSet := false
-	if (hasAuth || hasNSA) && s.Key != nil {
-		if account, pid, _ := s.lobbyIdentity(r); account != "" && pid != 0 {
-			if tok := s.mintLobbyCookie(pid); tok != "" {
-				http.SetCookie(w, &http.Cookie{
-					Name:     lobbyCookieName,
-					Value:    tok,
-					Path:     "/_openpak/",
-					MaxAge:   int(lobbyCookieTTL.Seconds()),
-					HttpOnly: true,
-					Secure:   r.TLS != nil || strings.EqualFold(r.URL.Scheme, "https"),
-					SameSite: http.SameSiteStrictMode,
-				})
-				cookieSet = true
-			}
-		}
-	}
+	cookieSet := s.tryMintLobbyCookie(w, r)
 	log.Printf("[nso] znc lobby %s %s%s app_id=%q param=%q ua=%q auth=%t nsa_hdr=%t cookie_set=%t -> OpenPak voice chat lobby",
 		r.Method, httpx.HostOf(r), redact.Path(p), redact.IDs(q.Get("app_id")), redact.IDs(q.Get("param")), redact.IDs(r.UserAgent()),
 		hasAuth, hasNSA, cookieSet)
@@ -194,6 +183,30 @@ func (s *Service) lobbyVoice(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(resp.StatusCode)
 	io.Copy(w, io.LimitReader(resp.Body, 64<<10))
+}
+
+func (s *Service) tryMintLobbyCookie(w http.ResponseWriter, r *http.Request) bool {
+	if s.Key == nil || (r.Header.Get("Authorization") == "" && r.Header.Get("Nintendo-Nsa-Id-Token") == "") {
+		return false
+	}
+	account, pid, _ := s.lobbyIdentity(r)
+	if account == "" || pid == 0 {
+		return false
+	}
+	tok := s.mintLobbyCookie(pid)
+	if tok == "" {
+		return false
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     lobbyCookieName,
+		Value:    tok,
+		Path:     "/_openpak/",
+		MaxAge:   int(lobbyCookieTTL.Seconds()),
+		HttpOnly: true,
+		Secure:   r.TLS != nil || strings.EqualFold(r.URL.Scheme, "https"),
+		SameSite: http.SameSiteStrictMode,
+	})
+	return true
 }
 
 func (s *Service) mintLobbyCookie(pid uint64) string {
@@ -357,7 +370,8 @@ var lhubPage = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">` +
 	`<button class="side l" id="prev" tabindex="-1">‹</button><button class="side r" id="next" tabindex="-1">›</button>` +
 	`<div class="wrap"><div class="left" id="left"><p class="tag" id="tag">Everything is included</p>` +
 	`<div class="mark"><img src="` + nxaccount.LogoDataURI + `" alt=""><span>ONLINE</span></div>` +
-	`<p class="sub">OpenPak Online</p><button class="guide" id="guide">Complete Guide</button>` +
+	`<p class="sub">OpenPak Online</p><div class="actions"><button class="guide" id="guide">Complete Guide</button>` +
+	`<button class="guide alt" id="messages">Messages</button></div>` +
 	`<p class="who" id="status">Membership active · included</p></div>` +
 	`<div class="right" id="page"></div></div>` +
 	`<div class="dots"><span class="lr">‹ <b>L</b></span><span id="dots"></span><span class="lr"><b>R</b> ›</span></div>` +
@@ -391,13 +405,16 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 .mark img{width:8vh;height:8vh;padding:1vh;border-radius:12px;background:var(--raised);box-shadow:var(--shadow)}
 .mark span{font-size:9vh;font-weight:800;letter-spacing:-.035em;line-height:1;color:var(--accent)}
 .sub{margin:1vh 0 3vh;font-weight:650;font-size:2.6vh;color:var(--ink-2)}
-.guide{align-self:flex-start;min-height:8.4vh;padding:0 2.8vw;border-radius:999px;font-weight:650;font-size:2.9vh;color:var(--on-accent);
-border:1px solid var(--accent);background:var(--accent)}
+.actions{display:flex;flex-wrap:wrap;gap:1.2vw;align-items:center}
+.guide{align-self:flex-start;min-height:8.4vh;padding:0 2.4vw;border-radius:999px;font-weight:650;font-size:2.7vh;color:var(--on-accent);
+border:1px solid var(--accent);background:var(--accent);display:inline-flex;align-items:center;gap:.7vw}
+.guide.alt{background:var(--raised);color:var(--ink);border:1px solid var(--line-2);box-shadow:var(--shadow-sm)}
 .who{display:inline-flex;align-self:flex-start;align-items:center;gap:.6vw;margin:2.4vh 0 0;padding:.4vh 1vw;border-radius:999px;font-size:2vh;font-weight:650;
 background:var(--ok-weak);border:1px solid var(--ok-line);color:var(--ok)}
 .who::before{content:"";width:.9vh;height:.9vh;border-radius:50%;background:currentColor}
-.right{flex:1;display:flex;flex-direction:column;justify-content:center;padding-left:2vw}
+.right{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;padding-left:2vw}
 .right.full{padding:0 1vw}
+.right.full.chat{height:100%;justify-content:flex-start;padding:3vh 1vw 1vh}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2.4vh 1.6vw}
 .it{display:block;width:100%;min-height:26vh;background:var(--raised);border:1px solid var(--line);border-radius:20px;padding:2.4vh .6vw 2vh;text-align:center;box-shadow:var(--shadow-sm)}
 .it .ico{display:block;width:12vh;height:12vh;margin:0 auto 1.4vh}
@@ -422,15 +439,42 @@ background:var(--raised);color:var(--ink);border:1px solid var(--line-2);box-sha
 .cta{flex:none;align-self:center;width:62vw;min-height:9.4vh;margin:0 0 3vh;border-radius:999px;font-size:2.9vh;font-weight:600;
 background:var(--accent);color:var(--on-accent);border:1px solid var(--accent)}
 .side{position:absolute;top:40%;width:9vh;height:9vh;border-radius:50%;border:1px solid var(--line-2);background:var(--raised);font-size:5vh;line-height:1;box-shadow:var(--shadow-sm)}
-.side:active,.it:active,.guide:active,.cta:active,.back:active{background:var(--accent-weak)}
+.side:active,.it:active,.guide:active,.cta:active,.back:active,.msg-item:active,.msg-send:active,.msg-ref:active{background:var(--accent-weak)}
 .side.l{left:2vw}.side.r{right:2vw}
+/* Direct messages inbox and thread view (Relay tokens, D-pad + swkbd). */
+.msg-wrap{flex:1;min-height:0;display:flex;flex-direction:column}
+.msg-head{display:flex;align-items:center;justify-content:space-between;gap:1.5vw;margin:0 0 1.6vh}
+.msg-head h1{margin:0;font-size:4.4vh;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msg-ref{min-height:7vh;padding:0 2vw;border-radius:999px;font-size:2.4vh;font-weight:650;background:var(--raised);color:var(--ink);border:1px solid var(--line-2);box-shadow:var(--shadow-sm);flex:none}
+.msg-hint{margin:0 0 1.4vh;font-size:2.1vh;color:var(--muted)}
+.msg-state{background:var(--raised);border:1px solid var(--line);border-radius:16px;padding:3vh 2vw;font-size:2.6vh;color:var(--ink-2);box-shadow:var(--shadow-sm)}
+.msg-state.err{background:var(--bad-weak);border-color:var(--bad-line);color:var(--bad)}
+.msg-list{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:1.4vh;padding:4px 6px}
+.msg-item{display:flex;align-items:center;gap:1.4vw;width:100%;background:var(--raised);border:1px solid var(--line);border-radius:16px;padding:1.8vh 1.8vw;text-align:left;box-shadow:var(--shadow-sm)}
+.msg-dot{width:1.4vh;height:1.4vh;border-radius:50%;background:var(--cursor);flex:none}
+.msg-dot.off{visibility:hidden}
+.msg-meta{flex:1;min-width:0}
+.msg-top{display:flex;align-items:baseline;justify-content:space-between;gap:1vw}
+.msg-name{font-size:2.7vh;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msg-time{font-size:2vh;color:var(--muted);flex:none}
+.msg-prev{font-size:2.3vh;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:.2vh}
+.msg-log{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:1.4vh;padding:1vh .6vw}
+.msg-bub{max-width:74%;background:var(--raised);border:1px solid var(--line);border-radius:18px;padding:1.4vh 1.6vw;align-self:flex-start;box-shadow:var(--shadow-sm);word-break:break-word}
+.msg-bub.mine{align-self:flex-end;background:var(--accent-weak);border-color:var(--accent-line)}
+.msg-txt{font-size:2.5vh;line-height:1.35;color:var(--ink);white-space:pre-wrap}
+.msg-at{font-size:1.8vh;color:var(--muted);margin-top:.4vh;text-align:right}
+.msg-err{margin:0 0 1vh;padding:1vh 1.4vw;border-radius:12px;font-size:2.2vh;background:var(--bad-weak);border:1px solid var(--bad-line);color:var(--bad)}
+.msg-form{flex:none;display:flex;gap:1.2vw;align-items:center;padding:1.2vh 0 0}
+.msg-in{flex:1;min-width:0;min-height:8vh;padding:0 1.8vw;border-radius:999px;font:inherit;font-size:2.6vh;color:var(--ink);background:var(--raised);border:1px solid var(--line-2)}
+.msg-send{flex:none;min-height:8vh;padding:0 2.8vw;border-radius:999px;font-size:2.6vh;font-weight:700;background:var(--accent);color:var(--on-accent);border:1px solid var(--accent)}
+.msg-send:disabled{opacity:.55}
 /* The selection cursor: a gap in the page's own colour, then the cyan ring. The D-pad moves focus, so
    :focus is what the player sees as the cursor; hover selects for a pointer. It breathes between two
    cyans where motion is welcome, and is a static ring where the browser cannot say. */
-.it:hover,.it:focus,.row:hover,.row:focus,.guide:hover,.guide:focus,.cta:hover,.cta:focus,.back:hover,.back:focus{outline:none;box-shadow:0 0 0 3px var(--paper),0 0 0 7px var(--cursor)}
+.it:hover,.it:focus,.row:hover,.row:focus,.guide:hover,.guide:focus,.cta:hover,.cta:focus,.back:hover,.back:focus,.msg-item:hover,.msg-item:focus,.msg-in:focus,.msg-send:hover,.msg-send:focus,.msg-ref:hover,.msg-ref:focus{outline:none;box-shadow:0 0 0 3px var(--paper),0 0 0 7px var(--cursor)}
 @keyframes breathe{50%{box-shadow:0 0 0 3px var(--paper),0 0 0 7px var(--cursor-2)}}
-@media (prefers-reduced-motion:no-preference){.it:hover,.it:focus,.row:hover,.row:focus,.guide:hover,.guide:focus,.cta:hover,.cta:focus,.back:hover,.back:focus{animation:breathe 1.6s ease-in-out infinite}}
-@media (prefers-color-scheme:dark){.it,.row{border-color:transparent}}
+@media (prefers-reduced-motion:no-preference){.it:hover,.it:focus,.row:hover,.row:focus,.guide:hover,.guide:focus,.cta:hover,.cta:focus,.back:hover,.back:focus,.msg-item:hover,.msg-item:focus,.msg-in:focus,.msg-send:hover,.msg-send:focus,.msg-ref:hover,.msg-ref:focus{animation:breathe 1.6s ease-in-out infinite}}
+@media (prefers-color-scheme:dark){.it,.row,.msg-item,.msg-state,.msg-bub{border-color:transparent}}
 `
 
 const lhubJS = `
@@ -473,19 +517,188 @@ var PAGES=[
   row('Guides','Setting up a console and getting online: <span class="url">openpak.org/help</span>')+
   row('Contact support','Open a ticket at openpak.org/help or in the app.')+
   row('Service status','Is something down? <span class="url">status.openpak.org</span>')+
-  row('About OpenPak','Rules and privacy: <span class="url">openpak.org</span>')+'</div>'}
+  row('About OpenPak','Rules and privacy: <span class="url">openpak.org</span>')+'</div>'},
+ {tag:'Direct messages',chat:true,h:''}
 ];
+var MSG_PAGE=PAGES.length-1;
 var cur=0;
+var authTok='';
+var chatPeer=null;
+var chatConvs=[];
+var chatTimer=null;
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function fmtTime(iso){
+ if(!iso){return '';}
+ var d=new Date(iso); if(isNaN(d.getTime())){return '';}
+ var now=new Date();
+ if(d.toDateString()===now.toDateString()){
+  var hh=d.getHours(),mm=d.getMinutes();
+  return (hh<10?'0':'')+hh+':'+(mm<10?'0':'')+mm;
+ }
+ return (d.getMonth()+1)+'/'+(d.getDate());
+}
+function chatHeaders(json){
+ var h={};
+ if(authTok){h['Authorization']='Bearer '+authTok;}
+ if(json){h['Content-Type']='application/json';}
+ return h;
+}
+function chatStop(){if(chatTimer){clearInterval(chatTimer);chatTimer=null;}}
+function chatBack(){
+ if(cur===MSG_PAGE&&chatPeer){chatPeer=null;renderChat();return true;}
+ if(cur){go(0);return true;}
+ return false;
+}
+function renderChat(){
+ chatStop();
+ if(cur!==MSG_PAGE){return;}
+ var p=$('page');
+ if(!chatPeer){
+  p.innerHTML='<button class="back" id="back" type="button">‹ OpenPak Online</button>'+
+   '<div class="msg-wrap"><div class="msg-head"><h1>Messages</h1><button class="msg-ref" id="msg-ref" type="button">Refresh</button></div>'+
+   '<p class="msg-hint">Tip: Enable openpak-msgd in Switch Patcher for mid-game message popups.</p>'+
+   '<div id="msg-body" class="msg-state">Loading messages…</div></div>';
+  $('back').addEventListener('click',function(){go(0);});
+  $('msg-ref').addEventListener('click',loadConvs);
+  $('msg-ref').focus();
+  loadConvs();
+  chatTimer=setInterval(function(){if(cur===MSG_PAGE&&!chatPeer){loadConvs(true);}},10000);
+ } else {
+  var title=chatPeer.username||chatPeer.peer_id;
+  p.innerHTML='<button class="back" id="back" type="button">‹ Messages</button>'+
+   '<div class="msg-wrap"><div class="msg-head"><h1>'+esc(title)+'</h1><button class="msg-ref" id="msg-ref" type="button">Refresh</button></div>'+
+   '<div id="msg-err" class="msg-err" hidden></div>'+
+   '<div id="msg-log" class="msg-log"><div class="msg-state">Loading conversation…</div></div>'+
+   '<form class="msg-form" id="msg-form"><input class="msg-in" id="msg-input" type="text" maxlength="500" autocomplete="off" placeholder="Write a message…">'+
+   '<button class="msg-send" id="msg-send" type="submit">Send</button></form></div>';
+  $('back').addEventListener('click',function(){chatPeer=null;renderChat();});
+  $('msg-ref').addEventListener('click',function(){loadThread(false);});
+  $('msg-form').addEventListener('submit',sendReply);
+  var inp=$('msg-input'); if(inp){inp.focus();}
+  loadThread(true);
+  chatTimer=setInterval(function(){if(cur===MSG_PAGE&&chatPeer){loadThread(false);}},5000);
+ }
+}
+function loadConvs(silent){
+ var box=$('msg-body'); if(!box){return;}
+ if(!silent){box.className='msg-state';box.textContent='Loading messages…';}
+ fetch('/_openpak/chat/conversations',{headers:chatHeaders(false),credentials:'same-origin',cache:'no-store'})
+  .then(function(r){
+   if(cur!==MSG_PAGE||chatPeer){return null;}
+   if(r.status===503){box.className='msg-state err';box.textContent='Messages unavailable';chatStop();return null;}
+   if(r.status===401){box.className='msg-state';box.textContent='Sign in on this console to read and send messages.';return null;}
+   if(r.status===403){box.className='msg-state err';box.textContent='Messaging is unavailable for this account.';return null;}
+   if(!r.ok){box.className='msg-state err';box.textContent='Could not load messages.';return null;}
+   return r.json();
+  })
+  .then(function(list){
+   if(!list||cur!==MSG_PAGE||chatPeer){return;}
+   chatConvs=list;
+   if(!list.length){
+    box.className='msg-state';
+    box.textContent='No direct messages yet. Start a conversation from the OpenPak app or website.';
+    return;
+   }
+   box.className='msg-list';
+   var html='';
+   for(var i=0;i<list.length;i++){
+    var c=list[i];
+    html+='<button class="msg-item" type="button" data-idx="'+i+'">'+
+     '<span class="msg-dot'+(c.unread?'':' off')+'"></span>'+
+     '<div class="msg-meta"><div class="msg-top"><span class="msg-name">'+esc(c.username||c.peer_id)+'</span>'+
+     '<span class="msg-time">'+esc(fmtTime(c.last_sent_at))+'</span></div>'+
+     '<div class="msg-prev">'+esc(c.last_message||'')+'</div></div></button>';
+   }
+   box.innerHTML=html;
+   var items=box.querySelectorAll('.msg-item');
+   for(var j=0;j<items.length;j++){
+    items[j].addEventListener('click',function(){
+     var idx=+this.getAttribute('data-idx');
+     if(chatConvs[idx]){chatPeer=chatConvs[idx];renderChat();}
+    });
+   }
+   if(!silent&&items.length){items[0].focus();}
+  })
+  .catch(function(){
+   if(cur===MSG_PAGE&&!chatPeer&&$('msg-body')&&!silent){
+    $('msg-body').className='msg-state err';
+    $('msg-body').textContent='Could not load messages.';
+   }
+  });
+}
+function loadThread(scrollEnd){
+ var peer=chatPeer; var log=$('msg-log'); if(!peer||!log){return;}
+ fetch('/_openpak/chat/conversations/'+encodeURIComponent(peer.peer_id)+'/messages?limit=30',{headers:chatHeaders(false),credentials:'same-origin',cache:'no-store'})
+  .then(function(r){
+   if(cur!==MSG_PAGE||!chatPeer||chatPeer.peer_id!==peer.peer_id){return null;}
+   if(r.status===503){log.innerHTML='<div class="msg-state err">Messages unavailable</div>';chatStop();return null;}
+   if(!r.ok){return null;}
+   return r.json();
+  })
+  .then(function(msgs){
+   if(!msgs||cur!==MSG_PAGE||!chatPeer||chatPeer.peer_id!==peer.peer_id){return;}
+   var atBottom=scrollEnd||(log.scrollHeight-log.scrollTop-log.clientHeight<40);
+   if(!msgs.length){
+    log.innerHTML='<div class="msg-state">No messages yet. Say hello below!</div>';
+    return;
+   }
+   var html='';
+   for(var i=0;i<msgs.length;i++){
+    var m=msgs[i];
+    html+='<div class="msg-bub'+(m.mine?' mine':'')+'"><div class="msg-txt">'+esc(m.body)+'</div>'+
+     '<div class="msg-at">'+esc(fmtTime(m.sent_at))+'</div></div>';
+   }
+   log.innerHTML=html;
+   if(atBottom){log.scrollTop=log.scrollHeight;}
+  })
+  .catch(function(){});
+}
+function sendReply(e){
+ e.preventDefault();
+ var peer=chatPeer; var inp=$('msg-input'); var btn=$('msg-send'); var err=$('msg-err');
+ if(!peer||!inp||!btn){return;}
+ var text=(inp.value||'').replace(/^\s+|\s+$/g,'');
+ if(!text){return;}
+ if(err){err.hidden=true;err.textContent='';}
+ btn.disabled=true;
+ var h=chatHeaders(true);
+ h['Idempotency-Key']='lhub-'+Date.now()+'-'+Math.random().toString(16).slice(2,10);
+ fetch('/_openpak/chat/conversations/'+encodeURIComponent(peer.peer_id)+'/messages',{
+  method:'POST',headers:h,credentials:'same-origin',body:JSON.stringify({body:text})
+ })
+  .then(function(r){
+   btn.disabled=false;
+   if(r.ok){inp.value='';loadThread(true);return;}
+   return r.json().catch(function(){return {};}).then(function(d){
+    if(err){err.textContent=(r.status===503?'Messages unavailable':(d&&d.error?d.error:'Could not send message.'));err.hidden=false;}
+   });
+  })
+  .catch(function(){
+   btn.disabled=false;
+   if(err){err.textContent='Could not send message.';err.hidden=false;}
+  });
+}
+function isTyping(){
+ var a=document.activeElement;
+ if(!a||!a.tagName){return false;}
+ var t=a.tagName.toUpperCase();
+ return t==='INPUT'||t==='TEXTAREA';
+}
 function report(o){try{fetch('/_openpak/diag',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});}catch(e){}}
 var last=0;
 // One press can arrive twice (the footer's L/R and a key or gamepad event): the second is dropped.
 function flip(d){var now=Date.now();if(now-last<250){return;}last=now;go(cur+d);}
 function go(i){
+ chatStop();
  cur=(i+PAGES.length)%PAGES.length;
- $('page').innerHTML=(cur?'<button class="back" id="back" type="button">‹ OpenPak Online</button>':'')+PAGES[cur].h; $('tag').textContent=PAGES[cur].tag;
+ if(cur!==MSG_PAGE){chatPeer=null;}
+ $('tag').textContent=PAGES[cur].tag;
  // The mark, the guide button and the wide button belong to the main page; a topic page gets the whole width.
- $('left').style.display=cur?'none':''; $('cta').style.display=cur?'none':''; $('page').className='right'+(cur?' full':'');
+ $('left').style.display=cur?'none':''; $('cta').style.display=cur?'none':'';
+ $('page').className='right'+(cur?' full':'')+(cur===MSG_PAGE?' chat':'');
  var d='';for(var k=0;k<PAGES.length;k++){d+='<button class="d'+(k===cur?' on':'')+'" data-i="'+k+'" tabindex="-1" aria-label="Page '+(k+1)+'"><i></i></button>';} $('dots').innerHTML=d;
+ if(cur===MSG_PAGE){renderChat();return;}
+ $('page').innerHTML=(cur?'<button class="back" id="back" type="button">‹ OpenPak Online</button>':'')+PAGES[cur].h;
  var bk=$('back'); if(bk){bk.addEventListener('click',function(){go(0);});}
  var b=$('page').querySelectorAll('.it');
  for(var j=0;j<b.length;j++){b[j].addEventListener('click',function(){go(+this.getAttribute('data-go'));});}
@@ -505,17 +718,22 @@ document.addEventListener('touchend',function(e){var t=e.changedTouches[0],dx=t.
 $('prev').addEventListener('click',function(){go(cur-1);});
 $('next').addEventListener('click',function(){go(cur+1);});
 $('guide').addEventListener('click',function(){go(6);});
+$('messages').addEventListener('click',function(){chatPeer=null;go(MSG_PAGE);});
 $('cta').addEventListener('click',leave);
 // L and R through the console footer when it offers them; keys and gamepad as a fallback,
 // each key reported once so a console run names what arrives.
-nxFooterSetup({B:function(){if(cur){go(0);}else{leave();}}, L:function(){flip(-1);}, R:function(){flip(1);}}, report);
+nxFooterSetup({B:function(){if(!chatBack()){leave();}}, L:function(){flip(-1);}, R:function(){flip(1);}}, report);
 var seen={};
 document.addEventListener('keydown',function(e){
  var k=e.key||'', c=e.keyCode;
  if(!seen[k+c]){seen[k+c]=1;report({event:'key',key:k,code:e.code||'',keyCode:c});}
+ if(isTyping()){
+  if(k==='Escape'||c===27){e.preventDefault();if(document.activeElement){document.activeElement.blur();}}
+  return;
+ }
  if(k==='PageUp'||k==='q'||k==='Q'||c===33){e.preventDefault();flip(-1);}
  else if(k==='PageDown'||k==='e'||k==='E'||c===34){e.preventDefault();flip(1);}
- else if(k==='Escape'||k==='Backspace'||c===27||c===8){e.preventDefault();if(cur){go(0);}else{leave();}}
+ else if(k==='Escape'||k==='Backspace'||c===27||c===8){e.preventDefault();if(!chatBack()){leave();}}
 });
 var held={};
 function poll(){
@@ -532,12 +750,24 @@ if(param('from')==='paywall'){
 }
 function show(t){
  var h={};if(t){h['Authorization']='Bearer '+t;}
- fetch('/_openpak/membership',{headers:h}).then(function(r){return r.json();}).then(function(m){
+ fetch('/_openpak/membership',{headers:h,credentials:'same-origin'}).then(function(r){return r.json();}).then(function(m){
   $('status').textContent=(m.nickname?m.nickname+' · ':'')+'Membership active · included';
  }).catch(function(){});
 }
 var asked=false;
-function take(r){var t=nxToken(r&&r.value);if(t&&!asked){asked=true;show(t);}}
+function take(r){
+ var t=nxToken(r&&(r.value!==undefined?r.value:r));
+ if(t&&!asked){
+  asked=true;authTok=t;show(t);
+  if(cur===MSG_PAGE){renderChat();}
+ }
+}
+try{
+ var sys=window.nx&&window.nx.system;
+ if(sys&&typeof(sys.setNsaIdTokenAvailableCallback)==='function'){
+  sys.setNsaIdTokenAvailableCallback(function(a,b){take(b||a);});
+ }
+}catch(e){}
 if(!nxCall('requestNaIdToken',[],take)){if(!nxCall('ensureNaIdToken',[],take)){nxCall('loadCachedNaIdToken',[],take);}}
 go(0);
 })();

@@ -157,6 +157,20 @@ func main() {
 		s.consoleSvc().Saves, s.consoleSvc().SavesKey = services.NewSavesProxy(u), os.Getenv("SAVES_INTERNAL_KEY")
 		log.Printf("[nx-baas] save-data cloud: forwarding scsi hosts to %s", u)
 	}
+	if addr := os.Getenv("CHAT_GRPC_ADDR"); addr != "" {
+		chatKey := os.Getenv("CHAT_INTERNAL_KEY")
+		if chatKey == "" {
+			log.Printf("[nx-baas] WARNING: CHAT_GRPC_ADDR is set but CHAT_INTERNAL_KEY is empty; chat calls may be rejected")
+		}
+		cl, err := services.DialChat(addr, chatKey)
+		if err != nil {
+			log.Printf("[nx-baas] chat client (%s): %v (chat unavailable)", addr, redact.Err(err))
+		} else {
+			defer closeStore(func() { _ = cl.Close() })
+			s.consoleSvc().Chat = cl
+			log.Printf("[nx-baas] chat: %s", addr)
+		}
+	}
 	s.JWKS = token.JWKSFor(&key.PublicKey, s.IDKid, httpx.Getenv("BAAS_ID_KID", "00000000-0000-0000-0000-000000000002"), s.AccKid, s.NAKid)
 	cert := selfSigned([]string{core.BaasHost, "m-lp1.baas.nintendo.com", "cdn-image-e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com",
 		"accounts.nintendo.com", "api.accounts.nintendo.com", "cdn.accounts.nintendo.com",
@@ -387,7 +401,7 @@ func (s *server) acbaaSvc() *acbaa.Service {
 
 // eventsSvc follows the account core's events over the current services.
 func (s *server) eventsSvc() *events.Follower {
-	return &events.Follower{Core: s.Core, Locks: s.locks(), Friends: s.friendsSvc(), Presence: s.presenceSvc(), Acbaa: s.acbaaSvc(), Notify: s.SubmitNotification}
+	return &events.Follower{Core: s.Core, Locks: s.locks(), Friends: s.friendsSvc(), Presence: s.presenceSvc(), Acbaa: s.acbaaSvc(), Notify: s.SubmitNotification, OnMessage: s.consoleSvc().NotifyChatMessage}
 }
 
 // SubmitNotification is the entry point the social, presence and invitation code calls.

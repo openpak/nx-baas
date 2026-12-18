@@ -11,6 +11,14 @@
 Generated from git history on 2026-09-15. `git log` stays the source
 of truth; this file is the readable summary.
 
+## Unreleased
+
+- **Switch Community DM BFF & Lhub Messages tab (openpak/prds#586):** added same-origin
+  `/_openpak/chat/*` routes (`conversations`, `messages`, `events` long-poll omitting bodies, and
+  scoped RS256 `chat:dm` `device-token`) backed by `openpak.chat.v1.Chat` gRPC (optional/fail-soft
+  `503` when `CHAT_GRPC_ADDR` is unset), wired `events.Follower.OnMessage` for instant long-poll
+  wakeup, and added a `systemWeb` Messages tab (`MSG_PAGE`) to `nso.go` with native `swkbd` input.
+
 ## v0.64.2 — 2026-12-18
 
 - PlayFab forwarding (`routes.go`): forward Super Animal Royale (`d36d.playfabapi.com`, TitleId `D36D`) to `NX_PLAYFAB_URL` alongside Core Keeper (`94845`) and Minecraft Bedrock (`20ca2`).

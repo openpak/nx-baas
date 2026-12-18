@@ -91,6 +91,17 @@ logs the request. The News channel and native game BCAT are nx-bcat's: the bcat 
 it through Traefik (or `NX_BCAT_URL`). What stays here is the push that tells consoles a
 topic changed (`/internal/news/push`, through nx-penne).
 
+When `CHAT_GRPC_ADDR` is set, `*.nso.nintendo.net` also exposes same-origin direct-message
+routes backed by `openpak/chat` (`openpak.chat.v1.Chat`); otherwise they answer `503`:
+
+| Endpoint | Method | Notes |
+| --- | --- | --- |
+| `/_openpak/chat/conversations` | `GET` | Peer list (`peer_id`, `username`, `nsa_id`, `avatar_url`, `unread`, `last_message`, `last_message_id`, `last_sent_at`), newest first. |
+| `/_openpak/chat/conversations/{peer_id}/messages` | `GET` | Text message history (`?before=<id>&limit=30`, oldest first). |
+| `/_openpak/chat/conversations/{peer_id}/messages` | `POST` | Send a text DM (`{"body":"..."}`, trimmed 1–500 UTF-8 bytes, optional `Idempotency-Key`). |
+| `/_openpak/chat/events` | `GET` | Long-poll incoming DM metadata (`?after_id=<id>&timeout=25s`, clamped `0..25s`); never includes message body text. |
+| `/_openpak/chat/device-token` | `POST` | Mint a 24h RS256 bearer token scoped to `chat:dm` from a Lhub session cookie or NA/NSA id token. |
+
 ## Native OpenPak store
 
 The store is nx-shop's: the shop applet's hosts, NIM's download and update hosts, beach,

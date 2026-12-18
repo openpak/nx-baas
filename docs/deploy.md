@@ -5,7 +5,9 @@
 Env: `NX_ADDR`, `NX_DATA`, `ACCOUNT_API`, `OPENPAK_SECRET`, `OPENPAK_ADMIN_KEY`,
 `BAAS_SIGNING_KEY`, `BAAS_KID`, `NX_CA_DIR` (optional `ca.pem`/`ca.key` to sign the server cert),
 `NX_INTERNAL_KEY` (the game API's `/internal` routes refuse everything without it),
-`ACCOUNT_ERASE_KEY` (account erasure, below; unset: the route answers 503).
+`ACCOUNT_ERASE_KEY` (account erasure, below; unset: the route answers 503),
+`CHAT_GRPC_ADDR` (optional `openpak/chat` gRPC address for Lhub direct messages; unset: `/_openpak/chat/*` answers 503),
+`CHAT_INTERNAL_KEY` (shared `x-internal-key` metadata sent to `openpak/chat` when `CHAT_GRPC_ADDR` is set).
 
 ## Account erasure
 

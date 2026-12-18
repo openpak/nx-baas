@@ -215,7 +215,12 @@ type Service struct {
 	// proven account attached; nil answers the empty-cloud fallback instead.
 	Saves    *httputil.ReverseProxy
 	SavesKey string
+	// Chat talks to openpak/chat over internal gRPC for Lhub direct messages; nil when
+	// CHAT_GRPC_ADDR is unset (all /_openpak/chat/* routes answer 503).
+	Chat ChatClient
 	// Reports is the console error-report spool (errorreport.go).
-	Reports *ReportSpool
-	mu      sync.Mutex
+	Reports     *ReportSpool
+	mu          sync.Mutex
+	chatMu      sync.Mutex
+	chatWaiters map[string]map[chan struct{}]struct{}
 }

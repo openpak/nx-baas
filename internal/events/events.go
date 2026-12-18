@@ -98,6 +98,10 @@ func (s *Follower) apply(b *identity.OpenpakBackend, e *accountv1.InvalidationEv
 		if e.GetNamespace() == b.Namespace { // addressed to a friend on another network: not ours
 			s.Presence.NotifyCorePresence(b, e.GetAccountId(), e.GetSubjectId())
 		}
+	case "message":
+		if s.OnMessage != nil {
+			s.OnMessage(e.GetAccountId())
+		}
 	case "account_unbanned", "account_restored":
 		// Allowed back now, not when the cached lock ages out. A restored
 		// account kept its projection through the grace period, so its friends
@@ -198,9 +202,10 @@ func WriteCursor(path string, v uint64) {
 // it changes: bans, friends' lists, presence, and the notifications consoles are sent.
 type Follower struct {
 	*core.Core
-	Locks    *bans.Checker
-	Friends  *friends.Service
-	Presence *presence.Service
-	Acbaa    *acbaa.Service
-	Notify   func(penne.Delivery) penne.Submission
+	Locks     *bans.Checker
+	Friends   *friends.Service
+	Presence  *presence.Service
+	Acbaa     *acbaa.Service
+	Notify    func(penne.Delivery) penne.Submission
+	OnMessage func(accountID string)
 }
