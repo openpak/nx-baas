@@ -521,24 +521,24 @@ func TestNsoChatSendValidationAndIdempotency(t *testing.T) {
 	}
 }
 
-func TestNsoChatEventsOmitsBodyAndWakesLongPoll(t *testing.T) {
+func TestNsoChatEventsPreviewAndWakesLongPoll(t *testing.T) {
 	e := newChatTestEnv(t)
 	tok := e.naToken("na-me")
 	base := time.Date(2026, 12, 18, 15, 0, 0, 0, time.UTC)
-	const secretBody = "super-secret-dm-body-never-in-events"
+	const longBody = "hello from the community app this message is longer than forty-eight runes so it truncates"
 
 	e.chat.add("acc-alice", "acc-me", "text", "old message", base)
 	e.chat.add("acc-me", "acc-alice", "text", "my own reply", base.Add(time.Minute))
-	e.chat.add("acc-alice", "acc-me", "text", secretBody, base.Add(2*time.Minute))
+	e.chat.add("acc-alice", "acc-me", "text", longBody, base.Add(2*time.Minute))
 
-	// Immediate poll after_id=1: skips own reply (2), returns incoming (3), omits body text.
+	// Immediate poll after_id=1: skips own reply (2), returns incoming (3) with truncated preview.
 	w := e.req("GET", "/_openpak/chat/events?after_id=1&timeout=0", tok, "", nil, nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("events = %d %s", w.Code, w.Body.String())
 	}
 	raw := w.Body.String()
-	if strings.Contains(raw, secretBody) || strings.Contains(raw, `"body"`) {
-		t.Fatalf("events leaked body text: %s", raw)
+	if strings.Contains(raw, `"body"`) || strings.Contains(raw, "so it truncates") {
+		t.Fatalf("events leaked untruncated body: %s", raw)
 	}
 	var got chatEventsResponseDTO
 	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
@@ -550,6 +550,9 @@ func TestNsoChatEventsOmitsBodyAndWakesLongPoll(t *testing.T) {
 	ev := got.Events[0]
 	if ev.MessageID != "3" || ev.FromAccount != "acc-alice" || ev.FromUsername != "Alice" || ev.FromNSAID != 0x2a || ev.SentAt != "2026-12-18T15:02:00Z" {
 		t.Errorf("unexpected event: %+v", ev)
+	}
+	if !strings.HasPrefix(ev.Preview, "hello from the community app") || !strings.HasSuffix(ev.Preview, "…") {
+		t.Errorf("unexpected preview: %q", ev.Preview)
 	}
 
 	// Timeout clamping.
@@ -587,14 +590,11 @@ func TestNsoChatEventsOmitsBodyAndWakesLongPoll(t *testing.T) {
 		if lp.Code != http.StatusOK {
 			t.Fatalf("long-poll = %d %s", lp.Code, lp.Body.String())
 		}
-		if strings.Contains(lp.Body.String(), "wake up") {
-			t.Fatalf("long-poll leaked body text: %s", lp.Body.String())
-		}
 		var lpGot chatEventsResponseDTO
 		if err := json.Unmarshal(lp.Body.Bytes(), &lpGot); err != nil {
 			t.Fatalf("decode long-poll: %v", err)
 		}
-		if lpGot.LatestID != "4" || len(lpGot.Events) != 1 || lpGot.Events[0].MessageID != "4" {
+		if lpGot.LatestID != "4" || len(lpGot.Events) != 1 || lpGot.Events[0].MessageID != "4" || lpGot.Events[0].Preview != "wake up" {
 			t.Fatalf("unexpected long-poll response: %+v", lpGot)
 		}
 	case <-time.After(2 * time.Second):

@@ -65,6 +65,7 @@ type chatEventDTO struct {
 	FromAccount  string `json:"from_account"`
 	FromUsername string `json:"from_username"`
 	FromNSAID    uint64 `json:"from_nsa_id"`
+	Preview      string `json:"preview,omitempty"`
 	SentAt       string `json:"sent_at"`
 }
 
@@ -572,6 +573,7 @@ func (s *Service) pollChatEvents(ctx context.Context, account string, afterID in
 			FromAccount:  m.FromAccount,
 			FromUsername: peer.username,
 			FromNSAID:    peer.nsaID,
+			Preview:      chatEventPreview(m),
 		}
 		if !m.SentAt.IsZero() {
 			ev.SentAt = m.SentAt.UTC().Format(time.RFC3339)
@@ -630,6 +632,16 @@ func chatPreview(m ChatMessage) string {
 	runes := []rune(text)
 	if len(runes) > chatPreviewMaxRunes {
 		return string(runes[:chatPreviewMaxRunes-1]) + "…"
+	}
+	return text
+}
+
+func chatEventPreview(m ChatMessage) string {
+	text := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(chatPreview(m), "\r", " "), "\t", " "))
+	runes := []rune(text)
+	const maxRunes = 48
+	if len(runes) > maxRunes {
+		return string(runes[:maxRunes-1]) + "…"
 	}
 	return text
 }
