@@ -334,3 +334,20 @@ func TestAcbaaUpdatedAddressesLiveAndSince(t *testing.T) {
 		t.Fatalf("expected 0 addrs after since=%d, got %d", since, len(addrs))
 	}
 }
+
+func TestExtractDesignMetaACNHWireKeys(t *testing.T) {
+	raw := msgpack.Encode(map[string]any{
+		"mMtVer":             uint64(2306),
+		"mAppReleaseVersion": uint64(34),
+		"mMtVNm":             "Pakka",
+		"mMtDNm":             "OpenPak Star",
+		"mMtUse":             uint64(99),
+		"mMtPro":             false,
+		"mMtLang":            "en-GB",
+	})
+	title, landName, pro, designType, lang := extractDesignMeta(raw)
+	if title != "OpenPak Star" || landName != "Pakka" || pro || designType != "99" || lang != "en-GB" {
+		t.Fatalf("got (%q, %q, %v, %q, %q), want (OpenPak Star, Pakka, false, 99, en-GB)",
+			title, landName, pro, designType, lang)
+	}
+}

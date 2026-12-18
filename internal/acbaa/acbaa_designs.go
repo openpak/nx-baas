@@ -106,25 +106,31 @@ func (s *Service) acbaaRegisterDesignPlayer(w http.ResponseWriter, r *http.Reque
 	_, _ = w.Write(msgpack.Ordered("id", id))
 }
 
-func extractDesignMeta(rawMeta []byte) (title string, pro bool, designType string, lang string) {
+func extractDesignMeta(rawMeta []byte) (title string, landName string, pro bool, designType string, lang string) {
 	if len(rawMeta) == 0 {
-		return "", false, "", ""
+		return "", "", false, "", ""
 	}
 	v, err := msgpack.Decode(rawMeta)
 	if err != nil {
-		return "", false, "", ""
+		return "", "", false, "", ""
 	}
 	m, ok := v.(map[string]any)
 	if !ok {
-		return "", false, "", ""
+		return "", "", false, "", ""
 	}
-	for _, k := range []string{"title", "name", "mTitle", "mName"} {
+	for _, k := range []string{"mMtDNm", "title", "name", "mTitle", "mName"} {
 		if s, ok := m[k].(string); ok && strings.TrimSpace(s) != "" {
 			title = truncateUTF8(strings.TrimSpace(s), 0x80)
 			break
 		}
 	}
-	for _, k := range []string{"pro", "is_pro", "mPro", "mIsPro"} {
+	for _, k := range []string{"mMtVNm", "land_name", "mLandName"} {
+		if s, ok := m[k].(string); ok && strings.TrimSpace(s) != "" {
+			landName = truncateUTF8(strings.TrimSpace(s), 0x29)
+			break
+		}
+	}
+	for _, k := range []string{"mMtPro", "pro", "is_pro", "mPro", "mIsPro"} {
 		switch b := m[k].(type) {
 		case bool:
 			pro = b
@@ -137,7 +143,7 @@ func extractDesignMeta(rawMeta []byte) (title string, pro bool, designType strin
 			break
 		}
 	}
-	for _, k := range []string{"type", "design_type", "kind", "mType", "mKind"} {
+	for _, k := range []string{"mMtUse", "type", "design_type", "kind", "mType", "mKind"} {
 		switch tv := m[k].(type) {
 		case string:
 			designType = strings.TrimSpace(tv)
@@ -150,13 +156,13 @@ func extractDesignMeta(rawMeta []byte) (title string, pro bool, designType strin
 			break
 		}
 	}
-	for _, k := range []string{"lang", "language", "mLang", "mLanguage"} {
+	for _, k := range []string{"mMtLang", "lang", "language", "mLang", "mLanguage"} {
 		if s, ok := m[k].(string); ok && strings.TrimSpace(s) != "" {
 			lang = strings.TrimSpace(s)
 			break
 		}
 	}
-	return title, pro, designType, lang
+	return title, landName, pro, designType, lang
 }
 
 func (s *Service) acbaaPostDesign(w http.ResponseWriter, r *http.Request, body []byte) {
@@ -236,12 +242,16 @@ func (s *Service) acbaaPostDesign(w http.ResponseWriter, r *http.Request, body [
 		}
 	}
 
-	title, pro, designType, lang := extractDesignMeta(rawMeta)
+	title, metaLandName, pro, designType, lang := extractDesignMeta(rawMeta)
 	if t, ok := doc["title"].(string); ok && strings.TrimSpace(t) != "" {
 		title = truncateUTF8(strings.TrimSpace(t), 0x80)
 	}
 	if b, ok := doc["pro"].(bool); ok {
 		pro = b
+	}
+	landName := truncateUTF8(names.Land, 0x29)
+	if landName == "" {
+		landName = metaLandName
 	}
 	now := time.Now().Unix()
 	playerName := player.Name
@@ -254,7 +264,7 @@ func (s *Service) acbaaPostDesign(w http.ResponseWriter, r *http.Request, body [
 		DesignPlayerName: playerName,
 		Owner:            owner,
 		LandID:           landID,
-		LandName:         truncateUTF8(names.Land, 0x29),
+		LandName:         landName,
 		LandDisplayID:    names.DisplayID,
 		CreatedAt:        now,
 		UpdatedAt:        now,
@@ -519,9 +529,12 @@ func (s *Service) acbaaUpdateDesign(w http.ResponseWriter, r *http.Request, body
 			acbaaError(w, 500, "5000")
 			return
 		}
-		if title, pro, designType, lang := extractDesignMeta(rawMeta); title != "" || designType != "" || lang != "" {
+		if title, landName, pro, designType, lang := extractDesignMeta(rawMeta); title != "" || landName != "" || designType != "" || lang != "" {
 			if title != "" {
 				d.Title = title
+			}
+			if landName != "" {
+				d.LandName = landName
 			}
 			d.Pro = pro
 			if designType != "" {
