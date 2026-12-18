@@ -89,6 +89,10 @@ func (s *Follower) apply(b *identity.OpenpakBackend, e *accountv1.InvalidationEv
 		// Integration wiring: the state above is committed, so the
 		// native notification may now be submitted (notify_wiring.go).
 		s.NotifyCoreFriendEvent(b, e.GetType(), e.GetAccountId(), e.GetSubjectId(), e.GetVersion())
+	case "friend_changed":
+		// Silent friend-list refresh (e.g. official-account backfill): bump
+		// FriendsUpdatedAt without firing a Penne request/accept toast.
+		s.projectionFriendsChanged(b, e.GetAccountId(), e.GetSubjectId())
 	case "profile_updated":
 		// The account's name, country or picture moved somewhere else: re-read it and
 		// bring the BAAS copy level (a push; the 5-minute sweep is the backup).

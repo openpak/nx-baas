@@ -40,6 +40,7 @@ type Friend struct {
 	PresenceStatus   int    `json:"presenceStatus"`
 	PresenceAppField string `json:"presenceAppField"`
 	PresenceAppID    string `json:"presenceAppId"`
+	IsOfficial       bool   `json:"isOfficial,omitempty"`
 }
 
 type Identity struct {

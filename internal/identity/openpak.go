@@ -554,6 +554,9 @@ func (b *OpenpakBackend) Identity(pid uint64) (*Identity, error) {
 	}
 	for _, f := range friends.GetFriends() {
 		if fr := b.friendView(f.GetAccountId(), f.GetDisplayName(), f.GetFriendsSinceUnix()); fr != nil {
+			if f.GetIsOfficial() {
+				fr.IsOfficial = true
+			}
 			id.Friends = append(id.Friends, *fr)
 		}
 	}
@@ -626,6 +629,9 @@ func (b *OpenpakBackend) friendView(accountID, displayName string, since int64) 
 	defer cancel()
 	if acc, err := b.IdentityClient.GetAccount(ctx, &accountv1.GetAccountRequest{AccountId: accountID}); err == nil {
 		f.Country = acc.GetCountry()
+		if acc.GetIsOfficial() {
+			f.IsOfficial = true
+		}
 		if f.Nickname == "" {
 			f.Nickname = acc.GetDisplayName() // a projection minted by ensure has none
 		}
@@ -784,6 +790,8 @@ func coreErr(err error) error {
 	switch status.Code(err) {
 	case codes.InvalidArgument:
 		return ErrCoreInvalid
+	case codes.PermissionDenied:
+		return ErrCoreForbidden
 	case codes.NotFound:
 		return ErrCoreNotFound
 	case codes.FailedPrecondition:

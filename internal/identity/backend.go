@@ -16,6 +16,7 @@ import (
 // these only carry failure semantics across the interface (SOC-03).
 var (
 	ErrCoreInvalid             = errors.New("the core rejected the request")
+	ErrCoreForbidden           = errors.New("the core forbade the operation")
 	ErrCoreNotFound            = errors.New("the core does not know that account or request")
 	ErrStateConflict           = errors.New("the relationship is not in the required state")
 	ErrCoreUnavailable         = errors.New("the core is unavailable")

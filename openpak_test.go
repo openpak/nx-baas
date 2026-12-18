@@ -186,7 +186,7 @@ func (x fakeSocial) ListFriends(ctx context.Context, r *accountv1.ListFriendsReq
 	for _, id := range x.f.friends[r.GetAccountId()] {
 		if a := x.f.accounts[id]; a != nil {
 			out.Friends = append(out.Friends, &accountv1.Friend{AccountId: id, DisplayName: a.GetDisplayName(),
-				FriendsSinceUnix: x.f.friendsSince[id]})
+				FriendsSinceUnix: x.f.friendsSince[id], IsOfficial: a.GetIsOfficial()})
 		}
 	}
 	return out, nil
@@ -256,6 +256,9 @@ func (x fakeSocial) AcceptFriend(ctx context.Context, r *accountv1.AcceptFriendR
 func (x fakeSocial) RemoveFriend(ctx context.Context, r *accountv1.RemoveFriendRequest, _ ...grpc.CallOption,
 ) (*accountv1.RemoveFriendResponse, error) {
 	a, b := r.GetAccountId(), r.GetOtherId()
+	if (x.f.accounts[a] != nil && x.f.accounts[a].GetIsOfficial()) || (x.f.accounts[b] != nil && x.f.accounts[b].GetIsOfficial()) {
+		return nil, status.Error(codes.PermissionDenied, "social: official account is protected")
+	}
 	// Pending or accepted, either side, idempotent when absent (the core's
 	// RemoveFriend rule).
 	x.f.dropRequest(a, b)
@@ -267,7 +270,11 @@ func (x fakeSocial) RemoveFriend(ctx context.Context, r *accountv1.RemoveFriendR
 
 func (x fakeSocial) Block(ctx context.Context, r *accountv1.BlockRequest, _ ...grpc.CallOption,
 ) (*accountv1.BlockResponse, error) {
-	x.f.block(r.GetBlockerId(), r.GetBlockedId())
+	a, b := r.GetBlockerId(), r.GetBlockedId()
+	if (x.f.accounts[a] != nil && x.f.accounts[a].GetIsOfficial()) || (x.f.accounts[b] != nil && x.f.accounts[b].GetIsOfficial()) {
+		return nil, status.Error(codes.PermissionDenied, "social: official account is protected")
+	}
+	x.f.block(a, b)
 	return &accountv1.BlockResponse{}, nil
 }
 

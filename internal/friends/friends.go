@@ -52,7 +52,20 @@ func (s *Service) HandleV2(w http.ResponseWriter, r *http.Request, seg []string,
 		}
 		list := []any{}
 		if myID != nil {
+			// Pin official friends (e.g. PakkaOfficial) first so they always
+			// retain a slot inside Switch's 300-entry friend-list cap.
+			ordered := make([]identity.Friend, 0, len(myID.Friends))
 			for _, f := range myID.Friends {
+				if f.IsOfficial {
+					ordered = append(ordered, f)
+				}
+			}
+			for _, f := range myID.Friends {
+				if !f.IsOfficial {
+					ordered = append(ordered, f)
+				}
+			}
+			for _, f := range ordered {
 				// One relationship entry per core friend, in the shape the
 				// 22.5.0 parser counts: friendId + friend{nickname,
 				// thumbnailUrl} + the viewer's own relationship state.

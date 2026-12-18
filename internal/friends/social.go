@@ -314,6 +314,8 @@ func BaasFailure(err error) (int, string, string, string) {
 		// unreachable except by misuse; fail closed
 	case errors.Is(err, identity.ErrCoreInvalid):
 		return 400, "invalid_params", "Invalid Params", "the request was rejected"
+	case errors.Is(err, identity.ErrCoreForbidden):
+		return 403, "insufficient_scope", "Forbidden", "official friend cannot be removed or blocked"
 	case errors.Is(err, identity.ErrCoreNotFound):
 		return 404, "resource_is_not_found", "Specified resource is not found", "Resource is not found"
 	case errors.Is(err, identity.ErrStateConflict):
