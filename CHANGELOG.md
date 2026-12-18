@@ -11,6 +11,10 @@
 Generated from git history on 2026-09-15. `git log` stays the source
 of truth; this file is the readable summary.
 
+## v0.64.4 — 2026-12-18
+
+- Presence (`internal/presence/presence.go`, `openpak/prds#611`): strip suspended title metadata (`appId`, `appField`, `presenceGroupId`, `acdIndex`) when recording or reviving `INACTIVE` presence, and force an empty core session title when reconciling `INACTIVE` claims (including already-persisted entries on restart) so Switch consoles sitting at HOME or suspended do not appear as actively playing their suspended game or accrue phantom `play_sessions`.
+
 ## Unreleased
 
 - PlayFab forwarding (`routes.go`): forward Grounded (`db8c6.playfabapi.com`, TitleId `DB8C6`) to `NX_PLAYFAB_URL` alongside Core Keeper (`94845`), Minecraft Bedrock (`20ca2`), and Super Animal Royale (`d36d`).

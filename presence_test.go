@@ -503,6 +503,28 @@ func TestCoreSessionCarriesTheTitleBeingPlayed(t *testing.T) {
 	if got := title(); got != "" {
 		t.Fatalf("core session still names %q after the game closed", got)
 	}
+
+	// Real Switch consoles keep the suspended game's appId in INACTIVE frames;
+	// INACTIVE must never carry a title into DevicePresence or core sessions.
+	s.presenceSvc().NoteClientPresence(s.Store.User(u.ID), "dev-1", "switch", "", "INACTIVE", "0100ec9010258000", `{"sys_description":"x"}`, "0100ec9010258000", 0)
+	if got := s.Store.User(u.ID).DevicePresence["dev-1"]; got.AppID != "" || got.PresenceGroupID != "" || got.AppField != "" || got.ACDIndex != -1 {
+		t.Fatalf("INACTIVE retained suspended title metadata: %+v", got)
+	}
+	s.presenceSvc().ReconcileOnce(now.Add(3*time.Second), lease)
+	if got := title(); got != "" {
+		t.Fatalf("INACTIVE registered core session with suspended title %q", got)
+	}
+
+	// Defense-in-depth: a persisted INACTIVE entry carrying a stale AppID from
+	// before this fix must also reconcile to an empty core session title.
+	s.Store.Update(s.Store.User(u.ID), func(u *store.User) {
+		u.DevicePresence["dev-1"].AppID = "0100ec9010258000"
+		u.DevicePresence["dev-1"].ExpiresAt = now.Add(4 * time.Second).Unix() + int64(lease.Seconds())
+	})
+	s.presenceSvc().ReconcileOnce(now.Add(4*time.Second), lease)
+	if got := title(); got != "" {
+		t.Fatalf("persisted INACTIVE registered core session with stale title %q", got)
+	}
 }
 
 // A friend live on another platform is live to a Switch too. The core is the

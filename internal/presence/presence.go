@@ -250,6 +250,14 @@ func (s *Service) NoteClientPresence(u *store.User, deviceID, client, clientOS, 
 	if strings.Trim(groupID, "0") == "" {
 		groupID = ""
 	}
+	// Real Switch consoles keep a suspended game's appInfo:appId inside byte=1
+	// INACTIVE DAPresence frames while sitting at HOME or suspended. INACTIVE
+	// means not actively playing; carrying the suspended title into presence
+	// and core sessions creates phantom "playing <game>" status and fake
+	// play_sessions hours (openpak/prds#611).
+	if strings.ToUpper(state) == "INACTIVE" {
+		appID, appField, groupID, acdIndex = "", "", "", -1
+	}
 	now := time.Now().Unix()
 	lease := int64(Lease().Seconds())
 	before := s.Snapshot(u.ID)
@@ -362,6 +370,7 @@ func (s *Service) RenewDevicePresence(userID, deviceID string) {
 				continue
 			}
 			if e.ExpiresAt != 0 && e.ExpiresAt <= now && strings.ToUpper(e.State) == "INACTIVE" {
+				e.AppID, e.AppField, e.PresenceGroupID, e.ACDIndex = "", "", "", -1
 				e.ExpiresAt = now + lease
 				continue
 			}
@@ -511,21 +520,27 @@ func (s *Service) ReconcileOnce(now time.Time, lease time.Duration) {
 			// The claim is fresh, so the console renewed within the lease:
 			// keep the core session alive for it. A session id we lost (a
 			// restart) is re-derived, never invented from residue.
+			// INACTIVE means at HOME / suspended, never actively playing a
+			// title (this also guards persisted INACTIVE rows loaded on restart).
+			coreTitle := agg.AppID
+			if strings.ToUpper(agg.State) == "INACTIVE" {
+				coreTitle = ""
+			}
 			if s.LiveSessions[u.ID] != "" {
 				// The core session carries the title and the client, so
 				// switching game (or putting one down, or moving from the
 				// emulator to the console) has to be re-registered: a
 				// heartbeat cannot change what it says.
-				if s.liveSessionTitle[u.ID] != agg.AppID || s.liveSessionClient[u.ID] != agg.Client ||
+				if s.liveSessionTitle[u.ID] != coreTitle || s.liveSessionClient[u.ID] != agg.Client ||
 					s.liveSessionOS[u.ID] != agg.OS {
 					s.expireCoreSession(b, u)
-					s.registerCoreSession(b, u, agg.AppID, agg.Client, agg.OS)
+					s.registerCoreSession(b, u, coreTitle, agg.Client, agg.OS)
 					continue
 				}
 				s.renewCoreSession(b, u)
 				continue
 			}
-			s.registerCoreSession(b, u, agg.AppID, agg.Client, agg.OS)
+			s.registerCoreSession(b, u, coreTitle, agg.Client, agg.OS)
 		default:
 			// The aggregate is offline: end the core session at once instead
 			// of waiting out its lease, and stop showing the claim locally.
