@@ -7,7 +7,8 @@ Env: `NX_ADDR`, `NX_DATA`, `ACCOUNT_API`, `OPENPAK_SECRET`, `OPENPAK_ADMIN_KEY`,
 `NX_INTERNAL_KEY` (the game API's `/internal` routes refuse everything without it),
 `ACCOUNT_ERASE_KEY` (account erasure, below; unset: the route answers 503),
 `CHAT_GRPC_ADDR` (optional `openpak/chat` gRPC address for Lhub direct messages; unset: `/_openpak/chat/*` answers 503),
-`CHAT_INTERNAL_KEY` (shared `x-internal-key` metadata sent to `openpak/chat` when `CHAT_GRPC_ADDR` is set).
+`CHAT_INTERNAL_KEY` (shared `x-internal-key` metadata sent to `openpak/chat` when `CHAT_GRPC_ADDR` is set),
+`SPLATOON2_LEAGUE_URL` (optional HTTP URL for Splatoon 2 League Battle rankings JSON served by `switch-nex`, default `http://host.containers.internal:22322/api/v1/league.json`, used by the `app.splatoon2.nintendo.net` in-game webview).
 
 ## Account erasure
 

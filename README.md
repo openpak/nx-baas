@@ -18,6 +18,7 @@ OpenPak's Switch BAAS Server.
 | `*.nso.nintendo.net` | The HOME Menu's Switch Online page (Lhub) and optional direct-message routes (`/_openpak/chat/*`) |
 | `web-*.znc.srv.nintendo.net`, `api-*.znc.srv.nintendo.net` | Voice-chat lobby page (`/lobby/`) and NEX SmartDeviceVoiceChat API (`/v1/NX/*`) |
 | `api.hac.<env>.acbaa.srv.nintendo.net` | Animal Crossing: New Horizons web API (registration, friends, postcards, Dream Islands, Happy Home Network, and resource uploads/downloads) |
+| `app.splatoon2.nintendo.net`, `app-dd1.splatoon2.nintendo.net` | Splatoon 2 in-game League Battle Rankings webview (`/in_app/league_match_ranking/`), fed from `switch-nex`'s `/api/v1/league.json` |
 | `receive.hac.<env>.er.srv.nintendo.net` | Console error reports, forwarded to the website |
 | `news-lp1.pokemon-home.com` | Local Scarlet and Violet news page for GET and HEAD. Shows an empty bulletin in English and Brazilian Portuguese. Other Pokémon HOME hosts are unaffected. |
 | Game API, `:20070` by default (`NX_API_ADDR`) | Internal HTTP for Photon, the emulator and rig tooling; consoles never reach it |

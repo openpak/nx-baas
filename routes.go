@@ -87,6 +87,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if isSplat2AppHost(host) {
+		serveSplat2App(w, r)
+		return
+	}
 	// A family that moved to its own service is forwarded before anything here reads the
 	// body (split.go); with no forward URL configured this is a no-op.
 	if s.forwardMoved(w, r) {
