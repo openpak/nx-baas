@@ -49,6 +49,13 @@ still receive the SDK's 503 envelope. `/internal/switch/identity` returns the
 verified `application_id` when called with an `id_token`; PID/openpak lookups
 do not assert application scope.
 
+## Grounded forwarding
+
+Set `NX_GROUNDED_URL=http://openpak-grounded:23580` to stream Grounded's Shared
+Worlds (`as-maine-sharedsave-prod.azurewebsites.net`) and Community Playgrounds
+(`as-maine-playground-prod.azurewebsites.net`) requests directly to `groundedd`
+before the shared 1 MiB body read. `/internal/` paths on these hosts are refused.
+
 ## OpenPak backend (`ACCOUNT_BACKEND=openpak`)
 
 Identity source is the OpenPak account core over internal gRPC instead of

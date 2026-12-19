@@ -48,6 +48,8 @@ type Core struct {
 	PlayfabFwd *httputil.ReverseProxy
 	// PlayfabAstroFwd serves Astroneer's PlayFab title (5EA1) from astroneerd.
 	PlayfabAstroFwd *httputil.ReverseProxy
+	// GroundedFwd forwards Grounded Shared Worlds and Playgrounds to groundedd.
+	GroundedFwd *httputil.ReverseProxy
 }
 
 const (

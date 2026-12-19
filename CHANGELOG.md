@@ -11,6 +11,10 @@
 Generated from git history on 2026-09-15. `git log` stays the source
 of truth; this file is the readable summary.
 
+## Unreleased
+
+- Grounded forwarding (`split.go`): forward `as-maine-sharedsave-prod.azurewebsites.net` and `as-maine-playground-prod.azurewebsites.net` to `NX_GROUNDED_URL` (`openpak/grounded`) before the shared 1 MiB body limit.
+
 ## v0.64.5 — 2026-12-19
 
 - Switch identity block list (`internal/store/store.go`, `internal/gameapi/internal.go`, `openpak/prds#614`): expose each player's blocked BAAS user IDs (`blocks`) in `POST /internal/switch/identity` so NPLN title servers (including Splatoon 3) can populate `Friends/ListBlockingUsers`, `SubscribeFriendUsers`, and plaza post filtering.

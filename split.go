@@ -64,6 +64,10 @@ func (s *server) forwardersFromEnv() {
 		}
 		log.Printf("[nx-baas] Astroneer PlayFab forwarding enabled")
 	}
+	if u := os.Getenv("NX_GROUNDED_URL"); u != "" {
+		s.GroundedFwd = httpx.NewForwarder("grounded", u)
+		log.Printf("[nx-baas] Grounded SharedSave/Playgrounds forwarding enabled")
+	}
 	if u := os.Getenv("NX_SHOP_URL"); u != "" {
 		s.ShopFwd = httpx.NewForwarder("nx-shop", u)
 		log.Printf("[nx-baas] eShop moved: forwarding its hosts and /internal/store to %s", u)
@@ -82,6 +86,12 @@ func (s *server) forwardersFromEnv() {
 		s.BcatFwd = httpx.NewForwarder("nx-bcat", u)
 		log.Printf("[nx-baas] BCAT moved: forwarding the bcat hosts (News lists, game data) to %s", u)
 	}
+}
+
+// isGroundedHost names Grounded's Shared Worlds and Community Playgrounds API hosts.
+func isGroundedHost(host string) bool {
+	return strings.EqualFold(host, "as-maine-sharedsave-prod.azurewebsites.net") ||
+		strings.EqualFold(host, "as-maine-playground-prod.azurewebsites.net")
 }
 
 // isBcatHost names the BCAT hosts (bcat-list, bcat-topics, bcat-data): nx-bcat's.
@@ -149,6 +159,10 @@ func (s *server) forwardMoved(w http.ResponseWriter, r *http.Request) bool {
 		s.BcatFwd.ServeHTTP(w, r)
 		return true
 	}
+	if s.GroundedFwd != nil && isGroundedHost(host) {
+		s.GroundedFwd.ServeHTTP(w, r)
+		return true
+	}
 	return false
 }
 
@@ -156,7 +170,7 @@ func (s *server) forwardMoved(w http.ResponseWriter, r *http.Request) bool {
 func (s *server) movedFamily(host string) bool {
 	return s.ShopFwd != nil && (isShopHost(host) || strings.HasPrefix(host, "dragons.")) ||
 		s.PenneFwd != nil && isPenneHost(host) || s.PctlFwd != nil && isPctlHost(host) ||
-		s.BcatFwd != nil && isBcatHost(host)
+		s.BcatFwd != nil && isBcatHost(host) || s.GroundedFwd != nil && isGroundedHost(host)
 }
 
 // shopRightsRoute: the dragons rights routes the store workstream owns. Everything else on
