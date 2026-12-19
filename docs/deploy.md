@@ -40,8 +40,9 @@ ask this one about accounts on `/internal/identity` (game-API listener, strict
 
 PlayFab is a separate service under `platforms/switch/games/playfab`. Set
 `NX_PLAYFAB_URL=http://openpak-playfab:22650` to forward Core Keeper
-(`94845.playfabapi.com`), Minecraft Bedrock (`20ca2.playfabapi.com`), Super
-Animal Royale (`d36d.playfabapi.com`), and Grounded (`db8c6.playfabapi.com`)
+(`94845.playfabapi.com`), Minecraft Bedrock (`20ca2.playfabapi.com` and
+`b980a380.minecraft.playfabapi.com`), Super Animal Royale
+(`d36d.playfabapi.com`), and Grounded (`db8c6.playfabapi.com`)
 before body/debug logging. Deploy playfab v0.4.3 or later first for Minecraft
 Nintendo service-account login and entity tokens. Titles without a configured
 route
@@ -55,6 +56,15 @@ Set `NX_GROUNDED_URL=http://openpak-grounded:23580` to stream Grounded's Shared
 Worlds (`as-maine-sharedsave-prod.azurewebsites.net`) and Community Playgrounds
 (`as-maine-playground-prod.azurewebsites.net`) requests directly to `groundedd`
 before the shared 1 MiB body read. `/internal/` paths on these hosts are refused.
+
+## Minecraft Bedrock forwarding
+
+Set `NX_MINECRAFT_BEDROCK_URL=http://openpak-minecraft-bedrock:23590` to stream
+Minecraft Bedrock's service hosts (`*.minecraft-services.net`,
+`signals.minecraft.net`, `launch.minecraft.net`, `marketplace.minecraft.net`,
+and `*.realms.minecraft.net`, including WebSocket upgrades for NetherNet
+signaling) directly to `bedrockd` (`openpak/minecraft-bedrock`) before the
+shared 1 MiB body read. `/internal/` paths on these hosts are refused.
 
 ## OpenPak backend (`ACCOUNT_BACKEND=openpak`)
 

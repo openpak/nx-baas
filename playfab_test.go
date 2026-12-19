@@ -127,13 +127,12 @@ func TestIsPlayFabStaysInItsFamily(t *testing.T) {
 }
 
 func TestMinecraftPlayFabRoute(t *testing.T) {
-	const host = "20CA2.playfabapi.com:443"
 	const path = "/Client/LoginWithNintendoServiceAccount"
 	const body = `{"TitleId":"20CA2","IdentityToken":"fixture"}`
 	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got, _ := io.ReadAll(r.Body)
-		if r.Host != host || r.URL.Path != path || string(got) != body {
-			t.Error("changed Minecraft login")
+		if (r.Host != "20CA2.playfabapi.com:443" && r.Host != "b980a380.minecraft.playfabapi.com:443") || r.URL.Path != path || string(got) != body {
+			t.Errorf("changed Minecraft login: host=%s path=%s", r.Host, r.URL.Path)
 		}
 		w.WriteHeader(204)
 	}))
@@ -141,11 +140,46 @@ func TestMinecraftPlayFabRoute(t *testing.T) {
 	t.Setenv("NX_PLAYFAB_URL", up.URL)
 	s := &server{Core: &core.Core{}}
 	s.forwardersFromEnv()
-	for name, status := range map[string]int{host: 204, "20ca2.evil.playfabapi.com": 503} {
+	for name, status := range map[string]int{
+		"20CA2.playfabapi.com:443":              204,
+		"b980a380.minecraft.playfabapi.com:443": 204,
+		"20ca2.evil.playfabapi.com":             503,
+	} {
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, httptest.NewRequest("POST", "https://"+name+path, strings.NewReader(body)))
 		if w.Code != status {
 			t.Errorf("%s returned %d", name, w.Code)
+		}
+	}
+}
+
+func TestMinecraftBedrockServicesRoute(t *testing.T) {
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Seen-Host", r.Host)
+		w.WriteHeader(200)
+	}))
+	defer up.Close()
+	t.Setenv("NX_MINECRAFT_BEDROCK_URL", up.URL)
+	s := &server{Core: &core.Core{}}
+	s.forwardersFromEnv()
+	for _, host := range []string{
+		"client.discovery.minecraft-services.net",
+		"authorization.franchise.minecraft-services.net",
+		"signaling-usa.franchise.minecraft-services.net",
+		"entitlements.mktpl.minecraft-services.net",
+		"signals.minecraft.net",
+		"pocket.realms.minecraft.net",
+	} {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest("GET", "https://"+host+"/api/v1.0/discovery/MinecraftPE/builds/1.26.71", nil))
+		if w.Code != 200 || w.Header().Get("X-Seen-Host") != host {
+			t.Errorf("%s: code=%d seen=%q", host, w.Code, w.Header().Get("X-Seen-Host"))
+		}
+		// /internal/ paths on console hosts must be refused.
+		wInt := httptest.NewRecorder()
+		s.ServeHTTP(wInt, httptest.NewRequest("GET", "https://"+host+"/internal/erasure/acct", nil))
+		if wInt.Code != 404 {
+			t.Errorf("%s /internal/: expected 404, got %d", host, wInt.Code)
 		}
 	}
 }

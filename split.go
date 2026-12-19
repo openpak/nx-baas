@@ -68,6 +68,10 @@ func (s *server) forwardersFromEnv() {
 		s.GroundedFwd = httpx.NewForwarder("grounded", u)
 		log.Printf("[nx-baas] Grounded SharedSave/Playgrounds forwarding enabled")
 	}
+	if u := os.Getenv("NX_MINECRAFT_BEDROCK_URL"); u != "" {
+		s.MinecraftBedrockFwd = httpx.NewForwarder("minecraft-bedrock", u)
+		log.Printf("[nx-baas] Minecraft Bedrock services forwarding enabled")
+	}
 	if u := os.Getenv("NX_SHOP_URL"); u != "" {
 		s.ShopFwd = httpx.NewForwarder("nx-shop", u)
 		log.Printf("[nx-baas] eShop moved: forwarding its hosts and /internal/store to %s", u)
@@ -92,6 +96,15 @@ func (s *server) forwardersFromEnv() {
 func isGroundedHost(host string) bool {
 	return strings.EqualFold(host, "as-maine-sharedsave-prod.azurewebsites.net") ||
 		strings.EqualFold(host, "as-maine-playground-prod.azurewebsites.net")
+}
+
+// isMinecraftBedrockHost names Minecraft Bedrock's backend service hosts
+// (*.minecraft-services.net plus Realms, Signaling, Launch, and Marketplace on minecraft.net).
+func isMinecraftBedrockHost(host string) bool {
+	h := strings.ToLower(host)
+	return h == "minecraft-services.net" || strings.HasSuffix(h, ".minecraft-services.net") ||
+		h == "signals.minecraft.net" || h == "launch.minecraft.net" || h == "marketplace.minecraft.net" ||
+		h == "pocket.realms.minecraft.net" || strings.HasSuffix(h, ".realms.minecraft.net")
 }
 
 // isBcatHost names the BCAT hosts (bcat-list, bcat-topics, bcat-data): nx-bcat's.
@@ -163,6 +176,10 @@ func (s *server) forwardMoved(w http.ResponseWriter, r *http.Request) bool {
 		s.GroundedFwd.ServeHTTP(w, r)
 		return true
 	}
+	if s.MinecraftBedrockFwd != nil && isMinecraftBedrockHost(host) {
+		s.MinecraftBedrockFwd.ServeHTTP(w, r)
+		return true
+	}
 	return false
 }
 
@@ -170,7 +187,8 @@ func (s *server) forwardMoved(w http.ResponseWriter, r *http.Request) bool {
 func (s *server) movedFamily(host string) bool {
 	return s.ShopFwd != nil && (isShopHost(host) || strings.HasPrefix(host, "dragons.")) ||
 		s.PenneFwd != nil && isPenneHost(host) || s.PctlFwd != nil && isPctlHost(host) ||
-		s.BcatFwd != nil && isBcatHost(host) || s.GroundedFwd != nil && isGroundedHost(host)
+		s.BcatFwd != nil && isBcatHost(host) || s.GroundedFwd != nil && isGroundedHost(host) ||
+		s.MinecraftBedrockFwd != nil && isMinecraftBedrockHost(host)
 }
 
 // shopRightsRoute: the dragons rights routes the store workstream owns. Everything else on

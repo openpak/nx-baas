@@ -50,6 +50,9 @@ type Core struct {
 	PlayfabAstroFwd *httputil.ReverseProxy
 	// GroundedFwd forwards Grounded Shared Worlds and Playgrounds to groundedd.
 	GroundedFwd *httputil.ReverseProxy
+	// MinecraftBedrockFwd forwards Minecraft Bedrock *.minecraft-services.net and
+	// Realms/Signaling *.minecraft.net traffic (including WebSocket upgrades) to bedrockd.
+	MinecraftBedrockFwd *httputil.ReverseProxy
 }
 
 const (

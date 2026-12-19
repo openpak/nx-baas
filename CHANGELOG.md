@@ -13,6 +13,7 @@ of truth; this file is the readable summary.
 
 ## Unreleased
 
+- Minecraft Bedrock forwarding (`routes.go`, `split.go`, `openpak/prds#625`): forward custom PlayFab host `b980a380.minecraft.playfabapi.com` to `NX_PLAYFAB_URL` alongside `20ca2.playfabapi.com`, and stream `*.minecraft-services.net`, `signals.minecraft.net`, `launch.minecraft.net`, `marketplace.minecraft.net`, and `*.realms.minecraft.net` (including WebSocket upgrades) to `NX_MINECRAFT_BEDROCK_URL` (`openpak/minecraft-bedrock`) before the shared 1 MiB body limit.
 - Grounded forwarding (`split.go`): forward `as-maine-sharedsave-prod.azurewebsites.net` and `as-maine-playground-prod.azurewebsites.net` to `NX_GROUNDED_URL` (`openpak/grounded`) before the shared 1 MiB body limit.
 
 ## v0.64.5 — 2026-12-19
