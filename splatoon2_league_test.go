@@ -14,7 +14,7 @@ import (
 func TestSplatoon2LeagueRankingWebview(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"game":"s2","leagues":[{"league_id":"26121906P","teams":[{"tag_id":9001,"league_type":0,"rank":1,"point":21400,"best_point":21400,"members":2}]}]}`)
+		fmt.Fprint(w, `{"game":"s2","leagues":[{"league_id":"26121906P","teams":[{"tag_id":9001,"league_type":0,"rank":1,"point":21400,"best_point":21400,"members":2,"players":["Pearl","Marina"]}]}]}`)
 	}))
 	defer backend.Close()
 	t.Setenv("SPLATOON2_LEAGUE_URL", backend.URL)
@@ -31,7 +31,7 @@ func TestSplatoon2LeagueRankingWebview(t *testing.T) {
 		}
 		if method == "GET" {
 			body := w.Body.String()
-			if !strings.Contains(body, "26121906P") || !strings.Contains(body, "2140.0") || !strings.Contains(body, "Pair") {
+			if !strings.Contains(body, "26121906P") || !strings.Contains(body, "2140.0") || !strings.Contains(body, "Pair") || !strings.Contains(body, "Pearl, Marina") {
 				t.Fatalf("unexpected league html: %s", body)
 			}
 		} else if w.Body.Len() != 0 {

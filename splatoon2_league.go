@@ -19,12 +19,13 @@ type s2LeagueResp struct {
 	Leagues []struct {
 		LeagueID string `json:"league_id"`
 		Teams    []struct {
-			TagID      uint64 `json:"tag_id"`
-			LeagueType uint8  `json:"league_type"`
-			Rank       uint32 `json:"rank"`
-			Point      uint32 `json:"point"`
-			BestPoint  uint32 `json:"best_point"`
-			Members    int    `json:"members"`
+			TagID      uint64   `json:"tag_id"`
+			LeagueType uint8    `json:"league_type"`
+			Rank       uint32   `json:"rank"`
+			Point      uint32   `json:"point"`
+			BestPoint  uint32   `json:"best_point"`
+			Members    int      `json:"members"`
+			Players    []string `json:"players"`
 		} `json:"teams"`
 	} `json:"leagues"`
 }
@@ -74,7 +75,7 @@ th{color:#c7ff3d;font-size:16px;text-transform:uppercase;letter-spacing:.04em}
 .empty{background:#1b2438;padding:20px;border-radius:10px;color:#b8c7dc}
 </style>
 <h1>Splatoon 2 League Battle Rankings</h1>
-<p class="sub">OpenPak live rankings. Press B or Close to return to Inkopolis Square.</p>`)
+<p class="sub">OpenPak live rankings (also on splat.openpak.org/splatoon2). Press B or Close to return to Inkopolis Square.</p>`)
 
 	if data == nil || len(data.Leagues) == 0 {
 		b.WriteString(`<div class="empty">No League Battle results recorded yet. Finish a Pair or Team League rotation to appear here.</div></html>`)
@@ -87,18 +88,22 @@ th{color:#c7ff3d;font-size:16px;text-transform:uppercase;letter-spacing:.04em}
 		if len(lg.Teams) == 0 {
 			continue
 		}
-		fmt.Fprintf(&b, `<h2>Rotation %s</h2><table><thead><tr><th>Rank</th><th>Mode</th><th>Team ID</th><th class="num">Best Power</th><th class="num">Current</th><th class="num">Players</th></tr></thead><tbody>`,
+		fmt.Fprintf(&b, `<h2>Rotation %s</h2><table><thead><tr><th>Rank</th><th>Mode</th><th>Team</th><th class="num">Best Power</th><th class="num">Current</th><th class="num">Players</th></tr></thead><tbody>`,
 			html.EscapeString(lg.LeagueID))
 		for i, tm := range lg.Teams {
 			if i >= 100 {
 				break
 			}
 			mode := "Pair"
-			if tm.LeagueType == 1 {
+			if tm.LeagueType == 1 || (tm.LeagueType == 0 && strings.HasSuffix(lg.LeagueID, "T")) {
 				mode = "Team"
 			}
-			fmt.Fprintf(&b, `<tr><td>#%d</td><td>%s</td><td>%d</td><td class="num">%.1f</td><td class="num">%.1f</td><td class="num">%d</td></tr>`,
-				tm.Rank, mode, tm.TagID, float64(tm.BestPoint)/10.0, float64(tm.Point)/10.0, tm.Members)
+			teamLabel := fmt.Sprintf("#%d", tm.TagID)
+			if len(tm.Players) > 0 {
+				teamLabel = html.EscapeString(strings.Join(tm.Players, ", "))
+			}
+			fmt.Fprintf(&b, `<tr><td>#%d</td><td>%s</td><td>%s</td><td class="num">%.1f</td><td class="num">%.1f</td><td class="num">%d</td></tr>`,
+				tm.Rank, mode, teamLabel, float64(tm.BestPoint)/10.0, float64(tm.Point)/10.0, tm.Members)
 		}
 		b.WriteString(`</tbody></table>`)
 		shown++
