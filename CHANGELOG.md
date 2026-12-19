@@ -11,13 +11,17 @@
 Generated from git history on 2026-09-15. `git log` stays the source
 of truth; this file is the readable summary.
 
+## v0.64.5 — 2026-12-19
+
+- Switch identity block list (`internal/store/store.go`, `internal/gameapi/internal.go`, `openpak/prds#614`): expose each player's blocked BAAS user IDs (`blocks`) in `POST /internal/switch/identity` so NPLN title servers (including Splatoon 3) can populate `Friends/ListBlockingUsers`, `SubscribeFriendUsers`, and plaza post filtering.
+- Splatoon 2 League Battle Rankings webview (`splatoon2_league.go`, `routes.go`, `openpak/prds#613`): serve `app.splatoon2.nintendo.net` and `app-dd1.splatoon2.nintendo.net` (`/in_app/league_match_ranking/`) with a Switch-friendly League Battle leaderboard (displaying resolved player names when available) fetched from `SPLATOON2_LEAGUE_URL` (default `http://host.containers.internal:22322/api/v1/league.json`).
+
 ## v0.64.4 — 2026-12-18
 
 - Presence (`internal/presence/presence.go`, `openpak/prds#611`): strip suspended title metadata (`appId`, `appField`, `presenceGroupId`, `acdIndex`) when recording or reviving `INACTIVE` presence, and force an empty core session title when reconciling `INACTIVE` claims (including already-persisted entries on restart) so Switch consoles sitting at HOME or suspended do not appear as actively playing their suspended game or accrue phantom `play_sessions`.
 
 ## Unreleased
 
-- Splatoon 2 League Battle Rankings webview (`splatoon2_league.go`, `routes.go`, `openpak/prds#613`): serve `app.splatoon2.nintendo.net` and `app-dd1.splatoon2.nintendo.net` (`/in_app/league_match_ranking/`) with a Switch-friendly League Battle leaderboard (displaying resolved player names when available) fetched from `SPLATOON2_LEAGUE_URL` (default `http://host.containers.internal:22322/api/v1/league.json`).
 - PlayFab forwarding (`routes.go`): forward Grounded (`db8c6.playfabapi.com`, TitleId `DB8C6`) to `NX_PLAYFAB_URL` alongside Core Keeper (`94845`), Minecraft Bedrock (`20ca2`), and Super Animal Royale (`d36d`).
 - **Switch Community DM BFF & Lhub Messages tab (openpak/prds#586):** added same-origin
   `/_openpak/chat/*` routes (`conversations`, `messages`, `events` long-poll omitting bodies, and

@@ -106,8 +106,12 @@ func (s *Service) switchIdentity(w http.ResponseWriter, r *http.Request) {
 	for _, f := range id.Friends {
 		friends = append(friends, SwitchPlayer{PID: f.PID, BaasUserID: f.BaasUserID, Nickname: f.Nickname})
 	}
+	blocks := s.Store.BlocksFor(id.BaasUserID)
+	if blocks == nil {
+		blocks = []string{}
+	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"pid": id.PID, "baas_user_id": id.BaasUserID, "nickname": id.Nickname, "friends": friends,
+		"pid": id.PID, "baas_user_id": id.BaasUserID, "nickname": id.Nickname, "friends": friends, "blocks": blocks,
 		// The core account, so a title server can ask the core about it directly.
 		"account_id":     accountID,
 		"application_id": applicationID,

@@ -321,6 +321,22 @@ func (s *Store) User(id string) *User {
 	return s.Users[id]
 }
 
+// BlocksFor returns a snapshot copy of the BAAS user IDs blocked by id.
+func (s *Store) BlocksFor(id string) []string {
+	if s == nil || id == "" {
+		return nil
+	}
+	s.Mu.Lock()
+	defer s.Mu.Unlock()
+	u := s.Users[id]
+	if u == nil || len(u.Blocks) == 0 {
+		return nil
+	}
+	out := make([]string, len(u.Blocks))
+	copy(out, u.Blocks)
+	return out
+}
+
 func (s *Store) UserByPID(pid uint64) *User {
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
