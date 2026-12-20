@@ -56,6 +56,9 @@ type Core struct {
 	// MinecraftDungeonsFwd forwards Minecraft Dungeons / Dungeons II
 	// (*.minecraftservices.com, including VEX WebSocket upgrades and SAS save blobs) to dungeonsd.
 	MinecraftDungeonsFwd *httputil.ReverseProxy
+	// DoomFwd forwards DOOM + DOOM II Bethesda.net BDK v2 / UGC Mods v2 hosts
+	// (api.bethesda.net, ugcmods.bethesda.net) to open-doom.
+	DoomFwd *httputil.ReverseProxy
 }
 
 const (

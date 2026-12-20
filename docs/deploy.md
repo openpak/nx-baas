@@ -82,6 +82,14 @@ upgrades and cloud hero SAS save blobs) directly to `dungeonsd`
 (`openpak/minecraft-dungeons`) before the shared 1 MiB body read. `/internal/`
 paths on these hosts are refused.
 
+## DOOM + DOOM II Mods forwarding (OpenDoom)
+
+Set `NX_DOOM_URL=http://openpak-open-doom:20164` to stream DOOM + DOOM II
+Bethesda.net BDK v2 and UGC Mods v2 traffic (`api.bethesda.net` and
+`ugcmods.bethesda.net`, including range-capable `.wad` downloads) directly to
+`open-doom` (`openpak/open-doom`) before the shared 1 MiB body read.
+`/internal/` paths on these hosts are refused.
+
 ## OpenPak backend (`ACCOUNT_BACKEND=openpak`)
 
 Identity source is the OpenPak account core over internal gRPC instead of
