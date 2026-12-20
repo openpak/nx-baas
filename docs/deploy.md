@@ -72,7 +72,8 @@ shared 1 MiB body read. `/internal/` paths on these hosts are refused.
 Set `NX_MINECRAFT_DUNGEONS_URL=http://openpak-minecraft-dungeons:23520` to stream
 Minecraft Dungeons and Minecraft Dungeons II (`Spicewood`) traffic
 (`vex.minecraftservices.com`, `vex-staging.minecraftservices.com`,
-`s2s-vex.minecraftservices.com`, `api.minecraftservices.com`, including WebSocket
+`s2s-vex.minecraftservices.com`, `api.minecraftservices.com`,
+`launchercontent.mojang.com`, including WebSocket
 upgrades and cloud hero SAS save blobs) directly to `dungeonsd`
 (`openpak/minecraft-dungeons`) before the shared 1 MiB body read. `/internal/`
 paths on these hosts are refused.

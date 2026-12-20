@@ -112,12 +112,13 @@ func isMinecraftBedrockHost(host string) bool {
 }
 
 // isMinecraftDungeonsHost names Minecraft Dungeons and Minecraft Dungeons II (Spicewood)
-// backend service hosts (*.minecraftservices.com).
+// backend service hosts (*.minecraftservices.com and launchercontent.mojang.com).
 func isMinecraftDungeonsHost(host string) bool {
 	h := strings.ToLower(host)
 	return h == "api.minecraftservices.com" || h == "api-staging.minecraftservices.com" ||
 		h == "vex.minecraftservices.com" || h == "vex-staging.minecraftservices.com" ||
-		h == "s2s-vex.minecraftservices.com" || h == "s2s-vex-staging.minecraftservices.com"
+		h == "s2s-vex.minecraftservices.com" || h == "s2s-vex-staging.minecraftservices.com" ||
+		h == "launchercontent.mojang.com"
 }
 
 // isBcatHost names the BCAT hosts (bcat-list, bcat-topics, bcat-data): nx-bcat's.

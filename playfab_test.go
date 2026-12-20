@@ -262,7 +262,7 @@ func TestMinecraftDungeons2PlayFabAndVexRoutes(t *testing.T) {
 			t.Errorf("%s returned %d, want %d", name, w.Code, status)
 		}
 	}
-	for _, host := range []string{"vex.minecraftservices.com", "vex-staging.minecraftservices.com", "api.minecraftservices.com"} {
+	for _, host := range []string{"vex.minecraftservices.com", "vex-staging.minecraftservices.com", "api.minecraftservices.com", "launchercontent.mojang.com"} {
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, httptest.NewRequest("GET", "https://"+host+"/spicewood/profiles/inventory", nil))
 		if w.Code != 200 || w.Header().Get("X-Vex-Host") != host {

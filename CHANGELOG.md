@@ -13,6 +13,7 @@ of truth; this file is the readable summary.
 
 ## Unreleased
 
+- Minecraft Dungeons in-game news (`launchercontent.mojang.com`) forwarding (`split.go`, `openpak/prds#639`): forward `launchercontent.mojang.com` to `NX_MINECRAFT_DUNGEONS_URL` (`openpak/minecraft-dungeons`) for `/dungeonsNewsInGame/*` and `/dungeonsMapPopupInGame/*`.
 - Minecraft Dungeons (`c839e.playfabapi.com`) forwarding (`routes.go`, `openpak/prds#638`): forward PlayFab host `c839e.playfabapi.com` to `NX_PLAYFAB_URL` for Xbox login and Entity Files cloud hero saves.
 - Minecraft Dungeons II forwarding (`routes.go`, `split.go`, `openpak/prds#632`): forward PlayFab hosts `83156.playfabapi.com` and `511ee.playfabapi.com` to `NX_PLAYFAB_URL`, and stream `vex.minecraftservices.com`, `vex-staging.minecraftservices.com`, `s2s-vex.minecraftservices.com`, and `api.minecraftservices.com` (including WebSocket upgrades and SAS save blobs) to `NX_MINECRAFT_DUNGEONS_URL` (`openpak/minecraft-dungeons`) before the shared 1 MiB body limit.
 - Minecraft Bedrock forwarding (`routes.go`, `split.go`, `openpak/prds#625`): forward custom PlayFab host `b980a380.minecraft.playfabapi.com` to `NX_PLAYFAB_URL` alongside `20ca2.playfabapi.com`, and stream `*.minecraft-services.net`, `signals.minecraft.net`, `launch.minecraft.net`, `marketplace.minecraft.net`, and `*.realms.minecraft.net` (including WebSocket upgrades) to `NX_MINECRAFT_BEDROCK_URL` (`openpak/minecraft-bedrock`) before the shared 1 MiB body limit.
