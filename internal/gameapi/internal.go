@@ -1,10 +1,11 @@
 package gameapi
 
-// POST /internal/switch/identity {"openpak":"nx2…"}, {"id_token":"eyJ…"} or {"pid":18…} -> the
-// player's Switch projection plus the friends that have one. The title-server surface (PRD §8):
-// an NPLN or NEX server hands over the openpak claim it found in a client's id_token, the whole
-// id_token when there is no claim to find, or a pid it already proved from its own bearer, and
-// never needs the signing key or the core.
+// POST /internal/switch/identity {"openpak":"nx2…"}, {"id_token":"eyJ…"}, {"pid":18…}, or
+// {"baas_user_id":"…"} -> the player's Switch projection plus the friends that have one. The
+// title-server surface (PRD §8): an NPLN or NEX server hands over the openpak claim it found in a
+// client's id_token, the whole id_token when there is no claim to find, a pid it already proved
+// from its own bearer, or a 16-hex baas_user_id (from SSO/web companions), and never needs the
+// signing key or the core.
 
 import (
 	"encoding/json"
@@ -19,6 +20,7 @@ import (
 	"nx-baas/internal/token"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -34,9 +36,10 @@ func (s *Service) switchIdentity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		OpenPak string `json:"openpak"`
-		IDToken string `json:"id_token"`
-		PID     uint64 `json:"pid"`
+		OpenPak    string `json:"openpak"`
+		IDToken    string `json:"id_token"`
+		PID        uint64 `json:"pid"`
+		BaasUserID string `json:"baas_user_id"`
 		// A third-party network (EA's Nucleus) gets a Nintendo Account authorization code
 		// (plus the client it was issued to) or the NA id_token from the title.
 		NACode    string `json:"na_code"`
@@ -83,6 +86,14 @@ func (s *Service) switchIdentity(w http.ResponseWriter, r *http.Request) {
 		// simply do not know the account. platforms/switch/games/switch-nex maps 401 to TokenExpired and the console
 		// fetches a fresh token and retries, so answering 401 for an unknown account is a
 		// refresh loop. Falling through gives the 404 that maps to ValidationFailed instead.
+	case in.BaasUserID != "":
+		baas := strings.ToLower(strings.TrimSpace(in.BaasUserID))
+		f, err := s.Acct.Resolve(url.Values{"baas": {baas}})
+		if err != nil || f == nil || f.PID == 0 {
+			httpx.APIErr(w, http.StatusNotFound, "unknown baas_user_id")
+			return
+		}
+		pid = f.PID
 	}
 	// A banned account's title-server login ends here: 403 account_banned, never 401
 	// (platforms/switch/games/switch-nex maps 401 to TokenExpired and the console would refresh forever).
@@ -101,7 +112,11 @@ func (s *Service) switchIdentity(w http.ResponseWriter, r *http.Request) {
 		accountID = src.AccountFor(pid)
 	}
 	// A game server just proved who this player is: they are on it (playtime starts here).
-	s.MarkLoginOnline(pid)
+	// Passive baas_user_id lookups from web companions (e.g. OpenSplat GesoTown) must not mark
+	// the player online on their console.
+	if in.BaasUserID == "" {
+		s.MarkLoginOnline(pid)
+	}
 	friends := make([]SwitchPlayer, 0, len(id.Friends))
 	for _, f := range id.Friends {
 		friends = append(friends, SwitchPlayer{PID: f.PID, BaasUserID: f.BaasUserID, Nickname: f.Nickname})
