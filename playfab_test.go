@@ -231,3 +231,46 @@ func TestGroundedPlayFabRoute(t *testing.T) {
 		}
 	}
 }
+
+func TestMinecraftDungeons2PlayFabAndVexRoutes(t *testing.T) {
+	const path = "/Client/LoginWithNintendoServiceAccount"
+	const body = `{"TitleId":"83156","IdentityToken":"fixture"}`
+	pfUp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-PF-Host", r.Host)
+		w.WriteHeader(204)
+	}))
+	defer pfUp.Close()
+	vexUp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Vex-Host", r.Host)
+		w.WriteHeader(200)
+	}))
+	defer vexUp.Close()
+	t.Setenv("NX_PLAYFAB_URL", pfUp.URL)
+	t.Setenv("NX_MINECRAFT_DUNGEONS_URL", vexUp.URL)
+	s := &server{Core: &core.Core{}}
+	s.forwardersFromEnv()
+
+	for name, status := range map[string]int{
+		"83156.playfabapi.com:443":  204,
+		"511ee.playfabapi.com:443":  204,
+		"83156.evil.playfabapi.com": 503,
+	} {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest("POST", "https://"+name+path, strings.NewReader(body)))
+		if w.Code != status {
+			t.Errorf("%s returned %d, want %d", name, w.Code, status)
+		}
+	}
+	for _, host := range []string{"vex.minecraftservices.com", "vex-staging.minecraftservices.com", "api.minecraftservices.com"} {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest("GET", "https://"+host+"/spicewood/profiles/inventory", nil))
+		if w.Code != 200 || w.Header().Get("X-Vex-Host") != host {
+			t.Errorf("%s: code=%d seen=%q", host, w.Code, w.Header().Get("X-Vex-Host"))
+		}
+		wInt := httptest.NewRecorder()
+		s.ServeHTTP(wInt, httptest.NewRequest("DELETE", "https://"+host+"/internal/accounts/acct/data", nil))
+		if wInt.Code != 404 {
+			t.Errorf("%s /internal/: expected 404, got %d", host, wInt.Code)
+		}
+	}
+}

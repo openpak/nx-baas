@@ -72,6 +72,10 @@ func (s *server) forwardersFromEnv() {
 		s.MinecraftBedrockFwd = httpx.NewForwarder("minecraft-bedrock", u)
 		log.Printf("[nx-baas] Minecraft Bedrock services forwarding enabled")
 	}
+	if u := os.Getenv("NX_MINECRAFT_DUNGEONS_URL"); u != "" {
+		s.MinecraftDungeonsFwd = httpx.NewForwarder("minecraft-dungeons", u)
+		log.Printf("[nx-baas] Minecraft Dungeons services forwarding enabled")
+	}
 	if u := os.Getenv("NX_SHOP_URL"); u != "" {
 		s.ShopFwd = httpx.NewForwarder("nx-shop", u)
 		log.Printf("[nx-baas] eShop moved: forwarding its hosts and /internal/store to %s", u)
@@ -105,6 +109,15 @@ func isMinecraftBedrockHost(host string) bool {
 	return h == "minecraft-services.net" || strings.HasSuffix(h, ".minecraft-services.net") ||
 		h == "signals.minecraft.net" || h == "launch.minecraft.net" || h == "marketplace.minecraft.net" ||
 		h == "pocket.realms.minecraft.net" || strings.HasSuffix(h, ".realms.minecraft.net")
+}
+
+// isMinecraftDungeonsHost names Minecraft Dungeons and Minecraft Dungeons II (Spicewood)
+// backend service hosts (*.minecraftservices.com).
+func isMinecraftDungeonsHost(host string) bool {
+	h := strings.ToLower(host)
+	return h == "api.minecraftservices.com" || h == "api-staging.minecraftservices.com" ||
+		h == "vex.minecraftservices.com" || h == "vex-staging.minecraftservices.com" ||
+		h == "s2s-vex.minecraftservices.com" || h == "s2s-vex-staging.minecraftservices.com"
 }
 
 // isBcatHost names the BCAT hosts (bcat-list, bcat-topics, bcat-data): nx-bcat's.
@@ -180,6 +193,10 @@ func (s *server) forwardMoved(w http.ResponseWriter, r *http.Request) bool {
 		s.MinecraftBedrockFwd.ServeHTTP(w, r)
 		return true
 	}
+	if s.MinecraftDungeonsFwd != nil && isMinecraftDungeonsHost(host) {
+		s.MinecraftDungeonsFwd.ServeHTTP(w, r)
+		return true
+	}
 	return false
 }
 
@@ -188,7 +205,8 @@ func (s *server) movedFamily(host string) bool {
 	return s.ShopFwd != nil && (isShopHost(host) || strings.HasPrefix(host, "dragons.")) ||
 		s.PenneFwd != nil && isPenneHost(host) || s.PctlFwd != nil && isPctlHost(host) ||
 		s.BcatFwd != nil && isBcatHost(host) || s.GroundedFwd != nil && isGroundedHost(host) ||
-		s.MinecraftBedrockFwd != nil && isMinecraftBedrockHost(host)
+		s.MinecraftBedrockFwd != nil && isMinecraftBedrockHost(host) ||
+		s.MinecraftDungeonsFwd != nil && isMinecraftDungeonsHost(host)
 }
 
 // shopRightsRoute: the dragons rights routes the store workstream owns. Everything else on

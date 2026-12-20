@@ -41,7 +41,8 @@ ask this one about accounts on `/internal/identity` (game-API listener, strict
 PlayFab is a separate service under `platforms/switch/games/playfab`. Set
 `NX_PLAYFAB_URL=http://openpak-playfab:22650` to forward Core Keeper
 (`94845.playfabapi.com`), Minecraft Bedrock (`20ca2.playfabapi.com` and
-`b980a380.minecraft.playfabapi.com`), Super Animal Royale
+`b980a380.minecraft.playfabapi.com`), Minecraft Dungeons II
+(`83156.playfabapi.com` and `511ee.playfabapi.com`), Super Animal Royale
 (`d36d.playfabapi.com`), and Grounded (`db8c6.playfabapi.com`)
 before body/debug logging. Deploy playfab v0.4.3 or later first for Minecraft
 Nintendo service-account login and entity tokens. Titles without a configured
@@ -65,6 +66,16 @@ Minecraft Bedrock's service hosts (`*.minecraft-services.net`,
 and `*.realms.minecraft.net`, including WebSocket upgrades for NetherNet
 signaling) directly to `bedrockd` (`openpak/minecraft-bedrock`) before the
 shared 1 MiB body read. `/internal/` paths on these hosts are refused.
+
+## Minecraft Dungeons / Dungeons II forwarding
+
+Set `NX_MINECRAFT_DUNGEONS_URL=http://openpak-minecraft-dungeons:23520` to stream
+Minecraft Dungeons and Minecraft Dungeons II (`Spicewood`) traffic
+(`vex.minecraftservices.com`, `vex-staging.minecraftservices.com`,
+`s2s-vex.minecraftservices.com`, `api.minecraftservices.com`, including WebSocket
+upgrades and cloud hero SAS save blobs) directly to `dungeonsd`
+(`openpak/minecraft-dungeons`) before the shared 1 MiB body read. `/internal/`
+paths on these hosts are refused.
 
 ## OpenPak backend (`ACCOUNT_BACKEND=openpak`)
 

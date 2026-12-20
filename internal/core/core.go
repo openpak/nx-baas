@@ -53,6 +53,9 @@ type Core struct {
 	// MinecraftBedrockFwd forwards Minecraft Bedrock *.minecraft-services.net and
 	// Realms/Signaling *.minecraft.net traffic (including WebSocket upgrades) to bedrockd.
 	MinecraftBedrockFwd *httputil.ReverseProxy
+	// MinecraftDungeonsFwd forwards Minecraft Dungeons / Dungeons II
+	// (*.minecraftservices.com, including VEX WebSocket upgrades and SAS save blobs) to dungeonsd.
+	MinecraftDungeonsFwd *httputil.ReverseProxy
 }
 
 const (
