@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
+	"crypto/rsa"
 	"encoding/json"
 	"io"
 	"log"
@@ -255,6 +257,7 @@ func TestMinecraftDungeons2PlayFabAndVexRoutes(t *testing.T) {
 		"511ee.playfabapi.com:443":  204,
 		"c839e.playfabapi.com:443":  204,
 		"1401d.playfabapi.com:443":  204,
+		"a0c71.playfabapi.com:443":  204,
 		"83156.evil.playfabapi.com": 503,
 	} {
 		w := httptest.NewRecorder()
@@ -274,5 +277,40 @@ func TestMinecraftDungeons2PlayFabAndVexRoutes(t *testing.T) {
 		if wInt.Code != 404 {
 			t.Errorf("%s /internal/: expected 404, got %d", host, wInt.Code)
 		}
+	}
+}
+
+func TestDoomNSOBridgeTokenRoute(t *testing.T) {
+	s := testServer(t)
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Key, s.IDKid, s.AccKid = key, "test-id-kid", "test-acc-kid"
+	u := s.Store.User("aaaa")
+	tok := s.baasSvc().IDToken(u, nil, "DoomPlayer", nil)
+
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, httptest.NewRequest("POST", "https://nso-bridge.game.idtech.services/api/token", strings.NewReader(`{"token":"`+tok+`"}`)))
+	if w.Code != 200 {
+		t.Fatalf("valid token: got %d (%s)", w.Code, w.Body.String())
+	}
+	body := decodeBody(t, w)
+	claims, _ := body["claims"].(map[string]any)
+	nintendo, _ := claims["nintendo"].(map[string]any)
+	if hm, _ := nintendo["hm"].(bool); !hm {
+		t.Fatalf("expected claims.nintendo.hm=true, got %v", body)
+	}
+
+	wBad := httptest.NewRecorder()
+	s.ServeHTTP(wBad, httptest.NewRequest("POST", "https://nso-bridge.game.idtech.services/api/token", strings.NewReader(`{"token":"not.a.jwt"}`)))
+	if wBad.Code != 401 {
+		t.Fatalf("invalid token: got %d, want 401", wBad.Code)
+	}
+
+	wEmpty := httptest.NewRecorder()
+	s.ServeHTTP(wEmpty, httptest.NewRequest("POST", "https://nso-bridge.game.idtech.services/api/token", strings.NewReader(`{}`)))
+	if wEmpty.Code != 400 {
+		t.Fatalf("empty token: got %d, want 400", wEmpty.Code)
 	}
 }

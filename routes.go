@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"errors"
 	"io"
 	"log"
@@ -16,6 +17,7 @@ import (
 	"net/http"
 	"nx-baas/internal/httpx"
 	"nx-baas/internal/services"
+	"nx-baas/internal/token"
 	"nx-baas/redact"
 	"os"
 	"regexp"
@@ -124,7 +126,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if services.IsPlayFab(host) {
 		// Before the body read: login bodies carry identity tokens (playfab.go).
-		if s.PlayfabFwd != nil && (strings.EqualFold(host, "94845.playfabapi.com") || strings.EqualFold(host, "20ca2.playfabapi.com") || strings.EqualFold(host, "b980a380.minecraft.playfabapi.com") || strings.EqualFold(host, "83156.playfabapi.com") || strings.EqualFold(host, "511ee.playfabapi.com") || strings.EqualFold(host, "c839e.playfabapi.com") || strings.EqualFold(host, "1401d.playfabapi.com") || strings.EqualFold(host, "d36d.playfabapi.com") || strings.EqualFold(host, "db8c6.playfabapi.com")) {
+		if s.PlayfabFwd != nil && (strings.EqualFold(host, "94845.playfabapi.com") || strings.EqualFold(host, "20ca2.playfabapi.com") || strings.EqualFold(host, "b980a380.minecraft.playfabapi.com") || strings.EqualFold(host, "83156.playfabapi.com") || strings.EqualFold(host, "511ee.playfabapi.com") || strings.EqualFold(host, "c839e.playfabapi.com") || strings.EqualFold(host, "1401d.playfabapi.com") || strings.EqualFold(host, "a0c71.playfabapi.com") || strings.EqualFold(host, "d36d.playfabapi.com") || strings.EqualFold(host, "db8c6.playfabapi.com")) {
 			s.PlayfabFwd.ServeHTTP(w, r)
 			return
 		}
@@ -133,6 +135,12 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		services.PlayfabUnavailable(w, r)
+		return
+	}
+	if strings.EqualFold(host, "nso-bridge.game.idtech.services") {
+		// Before the body read: DOOM + DOOM II posts its Nintendo Service
+		// Account ID token here to check NSO membership (claims.nintendo.hm).
+		s.handleIDTechNSOBridge(w, r)
 		return
 	}
 	if strings.Contains(host, ".er.srv.nintendo.net") {
@@ -292,4 +300,45 @@ func selfSigned(hosts []string, caDir string) tls.Certificate {
 	log.Printf("[nx-baas] server cert self-signed (relies on disable_ca_verification)")
 	der, _ := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &key.PublicKey, key)
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+}
+
+// handleIDTechNSOBridge serves POST https://nso-bridge.game.idtech.services/api/token
+// for DOOM + DOOM II (Switch 01008CB01E52E000). The client posts its Nintendo
+// Service Account ID token ({"token": "<jwt>"}) and checks claims.nintendo.hm
+// to confirm Nintendo Switch Online membership before unlocking multiplayer.
+func (s *server) handleIDTechNSOBridge(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/api/token" {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method != http.MethodPost {
+		httpx.WriteJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
+		return
+	}
+	var in struct {
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&in); err != nil || strings.TrimSpace(in.Token) == "" {
+		httpx.WriteJSON(w, http.StatusBadRequest, map[string]any{"error": "token is required"})
+		return
+	}
+	claims := map[string]any{}
+	if s.Core != nil && s.Core.Key != nil {
+		parsed, err := token.ParseJWT(strings.TrimSpace(in.Token), &s.Core.Key.PublicKey)
+		if err != nil {
+			httpx.WriteJSON(w, http.StatusUnauthorized, map[string]any{"error": "invalid token"})
+			return
+		}
+		for k, v := range parsed {
+			claims[k] = v
+		}
+	}
+	nintendo, _ := claims["nintendo"].(map[string]any)
+	nCopy := make(map[string]any, len(nintendo)+1)
+	for k, v := range nintendo {
+		nCopy[k] = v
+	}
+	nCopy["hm"] = true
+	claims["nintendo"] = nCopy
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"claims": claims})
 }

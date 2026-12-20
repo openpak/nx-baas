@@ -13,6 +13,7 @@ of truth; this file is the readable summary.
 
 ## Unreleased
 
+- DOOM + DOOM II (`a0c71.playfabapi.com` and `nso-bridge.game.idtech.services`, `routes.go`, `openpak/prds#656`): forward PlayFab host `a0c71.playfabapi.com` to `NX_PLAYFAB_URL` and serve `POST https://nso-bridge.game.idtech.services/api/token` verifying the Switch NSA ID token and returning `claims.nintendo.hm: true` for Switch `v1.0.6` (`01008CB01E52E000`).
 - Minecraft Legends (`1401d.playfabapi.com`) forwarding (`routes.go`, `openpak/prds#648`): forward PlayFab host `1401d.playfabapi.com` to `NX_PLAYFAB_URL` for Switch `v1.18.19068.0` (`01007C6012CC8000`).
 - Minecraft Dungeons in-game news (`launchercontent.mojang.com`) forwarding (`split.go`, `openpak/prds#639`): forward `launchercontent.mojang.com` to `NX_MINECRAFT_DUNGEONS_URL` (`openpak/minecraft-dungeons`) for `/dungeonsNewsInGame/*` and `/dungeonsMapPopupInGame/*`.
 - Minecraft Dungeons (`c839e.playfabapi.com`) forwarding (`routes.go`, `openpak/prds#638`): forward PlayFab host `c839e.playfabapi.com` to `NX_PLAYFAB_URL` for Xbox login and Entity Files cloud hero saves.

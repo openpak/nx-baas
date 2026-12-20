@@ -44,9 +44,11 @@ PlayFab is a separate service under `platforms/switch/games/playfab`. Set
 `b980a380.minecraft.playfabapi.com`), Minecraft Dungeons
 (`c839e.playfabapi.com`), Minecraft Dungeons II
 (`83156.playfabapi.com` and `511ee.playfabapi.com`), Minecraft Legends
-(`1401d.playfabapi.com`), Super Animal Royale
+(`1401d.playfabapi.com`), DOOM + DOOM II (`a0c71.playfabapi.com`), Super Animal Royale
 (`d36d.playfabapi.com`), and Grounded (`db8c6.playfabapi.com`)
-before body/debug logging. Deploy playfab v0.4.3 or later first for Minecraft
+before body/debug logging. `nso-bridge.game.idtech.services` (`POST /api/token`) is
+answered directly by `nx-baas` after verifying the Switch NSA `id_token` so DOOM + DOOM II
+receives `claims.nintendo.hm: true`. Deploy playfab v0.4.3 or later first for Minecraft
 Nintendo service-account login and entity tokens. Titles without a configured
 route
 still receive the SDK's 503 envelope. `/internal/switch/identity` returns the
