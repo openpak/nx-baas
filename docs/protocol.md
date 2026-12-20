@@ -147,3 +147,7 @@ Callers treat any failure as allowed.
 ## Switch component uploads
 
 The proxy stops a component read after 25 seconds without input. The limit resets on progress. An interrupted component returns 408, including when a read deadline cancels the proxy request context. Upload diagnostics contain the protocol and byte count, never the signed URL or body.
+
+## Cross-platform presence labels
+
+When projecting a friend's active core session onto Switch presence (`internal/presence/client.go`), the reported client is mapped to a display label for known emulators (including `harbor` → `Harbor`, `lemonx` → `LemoNX`, `pier` → `Pier`, `wharf` → `Wharf`, `azahar` → `Azahar`, `melonds` → `melonDS`) and otherwise falls back to the console platform label (`Switch`, `PS3`, `Xbox 360`, `Wii U`, `3DS`, `Wii`, `NDS`).

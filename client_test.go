@@ -49,7 +49,7 @@ func TestClientLabels(t *testing.T) {
 		{"3ds", "", "3DS"}, {"wiiu", "cemu", "Cemu"}, {"3ds", "azahar", "Azahar"},
 		// A real console is its platform, an emulator is itself.
 		{"np", "", "PS3"}, {"np", "pier", "Pier"}, {"xbox360", "", "Xbox 360"}, {"xbox360", "wharf", "Wharf"},
-		{"switch", "harbor", "Harbor"}, {"wii", "", "Wii"}, {"wii", "dolphin", "Dolphin"},
+		{"switch", "harbor", "Harbor"}, {"switch", "lemonx", "LemoNX"}, {"wii", "", "Wii"}, {"wii", "dolphin", "Dolphin"},
 		{"nds", "", "NDS"}, {"3ds", "3ds", "3DS"}, {"np", " Pier ", "Pier"}, {"", "", ""},
 		{"np", "someemu", "Someemu"},
 	} {

@@ -76,7 +76,7 @@ var platformLabels = map[string]string{
 
 // emulatorLabels is what an emulator calls itself, by the client it reports.
 var emulatorLabels = map[string]string{
-	"harbor": "Harbor", "ryujinx": "Ryujinx", "eden": "Eden", "citron": "Citron",
+	"harbor": "Harbor", "lemonx": "LemoNX", "ryujinx": "Ryujinx", "eden": "Eden", "citron": "Citron",
 	"pier": "Pier", "wharf": "Wharf", "cemu": "Cemu", "azahar": "Azahar", "dolphin": "Dolphin",
 	"melonds": "melonDS", "xemu": "xemu", "xenia": "Xenia", "pcsx2": "PCSX2", "rpcs3": "RPCS3",
 	"ppsspp": "PPSSPP", "vita3k": "Vita3K",

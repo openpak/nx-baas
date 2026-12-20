@@ -2,8 +2,8 @@ package identity
 
 import (
 	"context"
-	"log"
 	accountv1 "github.com/openpak/account-api/openpak/account/v1"
+	"log"
 	"nx-baas/redact"
 	"sync/atomic"
 	"time"
