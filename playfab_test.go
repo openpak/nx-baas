@@ -253,6 +253,7 @@ func TestMinecraftDungeons2PlayFabAndVexRoutes(t *testing.T) {
 	for name, status := range map[string]int{
 		"83156.playfabapi.com:443":  204,
 		"511ee.playfabapi.com:443":  204,
+		"c839e.playfabapi.com:443":  204,
 		"83156.evil.playfabapi.com": 503,
 	} {
 		w := httptest.NewRecorder()
