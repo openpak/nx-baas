@@ -41,8 +41,10 @@ ask this one about accounts on `/internal/identity` (game-API listener, strict
 PlayFab is a separate service under `platforms/switch/games/playfab`. Set
 `NX_PLAYFAB_URL=http://openpak-playfab:22650` to forward Core Keeper
 (`94845.playfabapi.com`), Minecraft Bedrock (`20ca2.playfabapi.com` and
-`b980a380.minecraft.playfabapi.com`), Minecraft Dungeons II
-(`83156.playfabapi.com` and `511ee.playfabapi.com`), Super Animal Royale
+`b980a380.minecraft.playfabapi.com`), Minecraft Dungeons
+(`c839e.playfabapi.com`), Minecraft Dungeons II
+(`83156.playfabapi.com` and `511ee.playfabapi.com`), Minecraft Legends
+(`1401d.playfabapi.com`), Super Animal Royale
 (`d36d.playfabapi.com`), and Grounded (`db8c6.playfabapi.com`)
 before body/debug logging. Deploy playfab v0.4.3 or later first for Minecraft
 Nintendo service-account login and entity tokens. Titles without a configured

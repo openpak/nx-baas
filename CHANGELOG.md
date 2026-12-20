@@ -13,6 +13,7 @@ of truth; this file is the readable summary.
 
 ## Unreleased
 
+- Minecraft Legends (`1401d.playfabapi.com`) forwarding (`routes.go`, `openpak/prds#648`): forward PlayFab host `1401d.playfabapi.com` to `NX_PLAYFAB_URL` for Switch `v1.18.19068.0` (`01007C6012CC8000`).
 - Minecraft Dungeons in-game news (`launchercontent.mojang.com`) forwarding (`split.go`, `openpak/prds#639`): forward `launchercontent.mojang.com` to `NX_MINECRAFT_DUNGEONS_URL` (`openpak/minecraft-dungeons`) for `/dungeonsNewsInGame/*` and `/dungeonsMapPopupInGame/*`.
 - Minecraft Dungeons (`c839e.playfabapi.com`) forwarding (`routes.go`, `openpak/prds#638`): forward PlayFab host `c839e.playfabapi.com` to `NX_PLAYFAB_URL` for Xbox login and Entity Files cloud hero saves.
 - Minecraft Dungeons II forwarding (`routes.go`, `split.go`, `openpak/prds#632`): forward PlayFab hosts `83156.playfabapi.com` and `511ee.playfabapi.com` to `NX_PLAYFAB_URL`, and stream `vex.minecraftservices.com`, `vex-staging.minecraftservices.com`, `s2s-vex.minecraftservices.com`, and `api.minecraftservices.com` (including WebSocket upgrades and SAS save blobs) to `NX_MINECRAFT_DUNGEONS_URL` (`openpak/minecraft-dungeons`) before the shared 1 MiB body limit.
