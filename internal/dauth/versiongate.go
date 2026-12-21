@@ -12,7 +12,7 @@ package dauth
 // Nothing here forces a download: the version list's required_version is left alone, because
 // OpenPak hosts no retail updates. Players update through Nintendo's side and come back.
 //
-// The table (title id -> latest u32 version) comes from blawar/titledb's versions.json, where
+// The table (title id -> latest u32 version) comes from borntohonk/titledb's versions.json, where
 // each base title id maps {version: release date} and the latest is the highest key. It is
 // refetched every 24 h and cached under NX_DATA; a failed fetch keeps the last good table.
 // A title missing from the table, or a version that is not 8 hex digits (Harbor sends the
@@ -39,7 +39,7 @@ import (
 )
 
 const (
-	versionGateDefaultURL = "https://raw.githubusercontent.com/blawar/titledb/master/versions.json"
+	versionGateDefaultURL = "https://raw.githubusercontent.com/borntohonk/titledb/master/versions.json"
 	versionGateRefresh    = 24 * time.Hour
 	versionGateRetry      = time.Hour
 	versionGateMaxBytes   = 64 << 20

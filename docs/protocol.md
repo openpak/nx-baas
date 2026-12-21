@@ -132,7 +132,7 @@ dropped on the core's ban/unban events. `internal/bans` lists every surface.
 
 aauth refuses a title older than its latest update with HTTP 400 code `0111`, which the
 console shows as 2124-3001 "A software update is required" (Restart / Later). No download is
-forced: the version list is untouched. The table is blawar/titledb's `versions.json`
+forced: the version list is untouched. The table is borntohonk/titledb's `versions.json`
 (`NX_VERSION_GATE_URL`), refetched every 24 h and cached in `$NX_DATA/title-versions.json`;
 a failed fetch keeps the last good table. Unknown titles and versions that are not 8 hex
 digits are allowed. `NX_VERSION_GATE=0` turns it off; `NX_VERSION_GATE_OVERRIDES` takes
