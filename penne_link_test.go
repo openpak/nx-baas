@@ -89,6 +89,8 @@ func TestMovedPenneReceivesTheCoresCalls(t *testing.T) {
 		t.Fatalf("push channel reached nx-penne as %v", c.body)
 	}
 
+	s.Penne.BindConsole("openpak-device", u.ID)
+	s.Penne.BindConsole("0000000000000000", u.ID)
 	s.Penne.BindConsole("cert-1", u.ID)
 	if c := expectCall(t, got, "/internal/penne/consoles"); httpx.Str(c.body, "device_id") != "cert-1" || httpx.Str(c.body, "user_id") != u.ID {
 		t.Fatalf("console binding = %v", c.body)

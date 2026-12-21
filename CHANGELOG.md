@@ -13,6 +13,7 @@ of truth; this file is the readable summary.
 
 ## Unreleased
 
+- Skip `nx-penne` `BindConsole` forwarding for non-unique sentinel device IDs (`openpak-device` and all-zero blanked-PRODINFO IDs) in `internal/penne/remote.go` (`openpak/prds#707`).
 - Version gate default source (`internal/dauth/versiongate.go`, `docs/protocol.md`): switch `versionGateDefaultURL` from the stale `blawar/titledb` repository (no updates since 2026-10-16) to `borntohonk/titledb/master/versions.json` so new Switch title updates are picked up automatically during the 24 h refresh without manual or log-inferred overrides.
 - Switch identity lookup by `baas_user_id` (`internal/gameapi/internal.go`, `openpak/prds#669`): accept `{"baas_user_id":"<16-hex>"}` on `POST /internal/switch/identity` (resolved via `Backend.Resolve` without marking console presence online) so NPLN title servers can resolve OpenPak SSO / OpenSplat `switch_pid` values (decimal 16-hex BAAS IDs) alongside minted `18xxxxxxxx` PIDs.
 - DOOM + DOOM II Mods forwarding (`split.go`, `openpak/prds#659`): forward `api.bethesda.net` and `ugcmods.bethesda.net` directly to `NX_DOOM_URL` (`openpak/open-doom`) before the shared 1 MiB body limit so in-game Mods authentication, browsing, subscriptions, and range-capable `.wad` downloads stream cleanly.

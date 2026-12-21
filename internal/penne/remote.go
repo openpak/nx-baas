@@ -150,10 +150,25 @@ func (p *Remote) work() {
 
 // ---------- the core's calls ----------
 
+// isSharedDeviceID reports non-unique sentinel device identities ("openpak-device" or
+// all-zero blanked-PRODINFO IDs) that must never be bound into nx-penne's ConsoleUsers map.
+func isSharedDeviceID(id string) bool {
+	id = strings.TrimSpace(id)
+	if id == "" || strings.EqualFold(id, "openpak-device") {
+		return true
+	}
+	for i := 0; i < len(id); i++ {
+		if id[i] != '0' {
+			return false
+		}
+	}
+	return true
+}
+
 // BindConsole records which BAAS user is signed in on the console a device
 // certificate names.
 func (p *Remote) BindConsole(deviceID, userID string) {
-	if p != nil {
+	if p != nil && !isSharedDeviceID(deviceID) && !isSharedDeviceID(userID) {
 		p.Later("console binding", func() error {
 			return p.Call("POST", "/internal/penne/consoles", map[string]any{"device_id": deviceID, "user_id": userID}, nil)
 		})
