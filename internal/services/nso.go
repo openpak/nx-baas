@@ -87,6 +87,10 @@ func (s *Service) NSO(w http.ResponseWriter, r *http.Request, body []byte) {
 		s.nsoChat(w, r, body)
 		return
 	}
+	if p == "/_openpak/rewards" || strings.HasPrefix(p, "/_openpak/rewards/") {
+		s.nsoRewards(w, r, body)
+		return
+	}
 	if p == "/_openpak/diag" && r.Method == http.MethodPost {
 		// What the page saw (the keys L and R send, gamepad buttons): logged, nothing kept.
 		log.Printf("[nso] page diag: %d bytes", len(body))

@@ -218,6 +218,11 @@ type Service struct {
 	// Chat talks to openpak/chat over internal gRPC for Lhub direct messages; nil when
 	// CHAT_GRPC_ADDR is unset (all /_openpak/chat/* routes answer 503).
 	Chat ChatClient
+	// RewardsURL / RewardsKey proxy /_openpak/rewards/* to openpak-rewards's
+	// /internal/v1/console/* endpoints for the Switch Rewards Library Applet.
+	RewardsURL  string
+	RewardsKey  string
+	RewardsHTTP *http.Client
 	// Reports is the console error-report spool (errorreport.go).
 	Reports     *ReportSpool
 	mu          sync.Mutex

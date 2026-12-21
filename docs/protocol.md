@@ -102,6 +102,23 @@ routes backed by `openpak/chat` (`openpak.chat.v1.Chat`); otherwise they answer 
 | `/_openpak/chat/events` | `GET` | Long-poll incoming DM metadata (`?after_id=<id>&timeout=25s`, clamped `0..25s`) with sender info and a single-line truncated `preview` (max 48 runes). |
 | `/_openpak/chat/device-token` | `POST` | Mint a 24h RS256 bearer token scoped to `chat:dm` from a Lhub session cookie or NA/NSA id token. |
 
+When `REWARDS_URL` and `REWARDS_INTERNAL_KEY` are set, `*.nso.nintendo.net` also exposes
+console-friendly Rewards routes backed by `openpak/rewards` (`/internal/v1/console/*`) for
+the native Switch Rewards Library Applet (`0100000000001048`); otherwise they answer `503`:
+
+| Endpoint | Method | Notes |
+| --- | --- | --- |
+| `/_openpak/rewards/device-token` | `POST` | Mint a 24h RS256 bearer token scoped to `rewards:console` from an NA/NSA id token or Lhub session cookie. |
+| `/_openpak/rewards/me` | `GET` | Account points balance, today's play-point cap, and equipped slots. |
+| `/_openpak/rewards/ledger` | `GET` | Paginated earn/spend history (`?before=&limit=`). |
+| `/_openpak/rewards/missions` | `GET` | Live missions with progress, `claimable`, and `locked` flags. |
+| `/_openpak/rewards/missions/{id}/claim` | `POST` | Claim a completed mission (`{"period":"..."}` optional). |
+| `/_openpak/rewards/catalog` | `GET` | Server-filtered, paginated shop (`?kind=&game=&q=&affordable=1&hide_owned=1&page=1&limit=24`) with `kinds` and `games` facets. |
+| `/_openpak/rewards/items/{id}/preview` | `GET` | Item preview image downscaled to `?size=256` (clamped `64..512`) for low Switch memory usage. |
+| `/_openpak/rewards/redeem` | `POST` | Redeem an item (`{"item_id":"..."}`, forwards `Idempotency-Key`). |
+| `/_openpak/rewards/inventory` | `GET` | Owned items, optionally filtered and paginated (`?kind=&game=&page=1&limit=24`). |
+| `/_openpak/rewards/equipped/{slot}` | `PUT`, `DELETE` | Equip (`{"item_id":"..."}`) or clear a reward slot. |
+
 ## Native OpenPak store
 
 The store is nx-shop's: the shop applet's hosts, NIM's download and update hosts, beach,

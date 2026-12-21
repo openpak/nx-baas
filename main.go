@@ -171,6 +171,14 @@ func main() {
 			log.Printf("[nx-baas] chat: %s", addr)
 		}
 	}
+	if u := os.Getenv("REWARDS_URL"); u != "" {
+		s.consoleSvc().RewardsURL = u
+		s.consoleSvc().RewardsKey = os.Getenv("REWARDS_INTERNAL_KEY")
+		if s.consoleSvc().RewardsKey == "" {
+			log.Printf("[nx-baas] WARNING: REWARDS_URL is set but REWARDS_INTERNAL_KEY is empty; rewards calls may be rejected")
+		}
+		log.Printf("[nx-baas] rewards: %s", u)
+	}
 	s.JWKS = token.JWKSFor(&key.PublicKey, s.IDKid, httpx.Getenv("BAAS_ID_KID", "00000000-0000-0000-0000-000000000002"), s.AccKid, s.NAKid)
 	cert := selfSigned([]string{core.BaasHost, "m-lp1.baas.nintendo.com", "cdn-image-e0d67c509fb203858ebcb2fe3f88c2aa.baas.nintendo.com",
 		"accounts.nintendo.com", "api.accounts.nintendo.com", "cdn.accounts.nintendo.com",
