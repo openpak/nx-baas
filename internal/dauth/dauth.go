@@ -173,7 +173,12 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request, body []byte) {
 	case strings.HasPrefix(host, "dragons") && strings.HasSuffix(p, "/elicense_archives/publish"),
 		strings.HasPrefix(host, "dragons") && strings.HasSuffix(p, "/rights/publish_device_linked_elicenses"):
 		// Nothing is waiting to be published: an empty list is the "all done" answer.
-		log.Printf("[dragons] %s -> no archives", redact.Path(p))
+		// Pace consoles stuck in a tight retry loop without breaking normal setup calls.
+		if !s.dragonsPacer.pace(r) {
+			w.Header().Set("Retry-After", "30")
+			http.Error(w, "too many requests", http.StatusTooManyRequests)
+			return
+		}
 		httpx.WriteJSON(w, 200, map[string]any{"elicense_archives": []any{}})
 
 	case strings.HasPrefix(host, "dragons") && strings.HasSuffix(p, "/report"):
@@ -324,5 +329,6 @@ func (s *Service) dauthIdentity(r *http.Request, req deviceTokenRequest) (id, se
 type Service struct {
 	*core.Core
 	// Versions refuses an outdated title at aauth; nil lets every version in.
-	Versions *VersionGate
+	Versions     *VersionGate
+	dragonsPacer loopPacer
 }

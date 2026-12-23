@@ -225,7 +225,12 @@ func main() {
 		handler = newCaptureProxy(up)
 	}
 	// One access line per request: method, host, path (ids tagged), status, duration; never the query.
-	handler = httplog.Wrap("[nx-baas]", httplog.Options{Path: redact.Path, UserAgent: redact.IDs}, handler)
+	// High-frequency looping dragons stubs are aggregated into 60s summaries on fast 2xx.
+	handler = httplog.Wrap("[nx-baas]", httplog.Options{
+		Path:      redact.Path,
+		UserAgent: redact.IDs,
+		Aggregate: isNoisyConsoleRequest,
+	}, handler)
 	// ponytail: Traefik sends every unrouted *nintendo.* SNI here; sign a cert per name on
 	// demand so the console gets past TLS and its request lands in the log as !! UNHANDLED.
 	var onDemand sync.Map
@@ -311,7 +316,10 @@ func main() {
 		}
 	}
 	log.Printf("[nx-baas] game API listening %s (photon-room, invitations, mint-token)", addr)
-	apiSrv := &http.Server{Addr: addr, Handler: httplog.Wrap("[nx-baas] api", httplog.Options{Path: redact.Path}, s.gameAPI()), ErrorLog: redact.ErrorLog()}
+	apiSrv := &http.Server{Addr: addr, Handler: httplog.Wrap("[nx-baas] api", httplog.Options{
+		Path:      redact.Path,
+		Aggregate: func(r *http.Request) bool { return r.URL.Path == "/internal/identity/presence/renew" },
+	}, s.gameAPI()), ErrorLog: redact.ErrorLog()}
 	go func() { errs <- apiSrv.ListenAndServe() }()
 	log.Printf("[nx-baas] listening %s (BAAS + Nintendo Account); account backend %s; users=%d devices=%d", srv.Addr, httpx.Getenv("ACCOUNT_BACKEND", "unset"), len(s.Store.Users), len(s.Store.Devices))
 	// The console's web applet enforces certificate checking unless Atmosphère patches it, so
@@ -428,4 +436,18 @@ func (s *server) submitNotification(d penne.Delivery, wait bool) penne.Submissio
 func (s *server) consoleSvc() *services.Service {
 	s.consoleOnce.Do(func() { s.consoleService = &services.Service{Core: s.Core, Locks: s.locks()} })
 	return s.consoleService
+}
+
+// isNoisyConsoleRequest identifies high-frequency dragons stub/revoke endpoints that
+// Switch firmware can loop continuously. Fast 2xx responses are folded into 60s
+// summary lines in httplog while errors and slow responses still log immediately.
+func isNoisyConsoleRequest(r *http.Request) bool {
+	host := strings.ToLower(httpx.HostOf(r))
+	if !strings.HasPrefix(host, "dragons.") {
+		return false
+	}
+	p := r.URL.Path
+	return strings.HasSuffix(p, "/elicense_archives/publish") ||
+		strings.HasSuffix(p, "/rights/publish_device_linked_elicenses") ||
+		strings.HasSuffix(p, "/elicenses/revoke")
 }

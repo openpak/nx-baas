@@ -13,6 +13,10 @@ of truth; this file is the readable summary.
 
 ## Unreleased
 
+- Mitigate `dragons` log/traffic flood from FW 23.5/23.6 consoles (`openpak/prds#768`):
+  - Add 60-second summary aggregation (`httplog.Options.Aggregate`) for fast `2xx` responses on looping `dragons` routes (`/elicense_archives/publish`, `/rights/publish_device_linked_elicenses`, `/elicenses/revoke`) and internal `/internal/identity/presence/renew`, while continuing to log all `>=400` and slow (`>=1s`) requests immediately.
+  - Remove redundant per-request `[dragons] ... -> no archives` log line in `internal/dauth/dauth.go`.
+  - Add bounded per-device pacing (`internal/dauth/pacer.go`: burst 4/10s free, 500ms pace above burst, 128 concurrent cap) on stubbed `dragons` publish routes to slow looping consoles without breaking account setup.
 - Skip `nx-penne` `BindConsole` forwarding for non-unique sentinel device IDs (`openpak-device` and all-zero blanked-PRODINFO IDs) in `internal/penne/remote.go` (`openpak/prds#707`).
 - Version gate default source (`internal/dauth/versiongate.go`, `docs/protocol.md`): switch `versionGateDefaultURL` from the stale `blawar/titledb` repository (no updates since 2026-10-16) to `borntohonk/titledb/master/versions.json` so new Switch title updates are picked up automatically during the 24 h refresh without manual or log-inferred overrides.
 - Switch identity lookup by `baas_user_id` (`internal/gameapi/internal.go`, `openpak/prds#669`): accept `{"baas_user_id":"<16-hex>"}` on `POST /internal/switch/identity` (resolved via `Backend.Resolve` without marking console presence online) so NPLN title servers can resolve OpenPak SSO / OpenSplat `switch_pid` values (decimal 16-hex BAAS IDs) alongside minted `18xxxxxxxx` PIDs.

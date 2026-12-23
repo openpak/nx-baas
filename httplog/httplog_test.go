@@ -106,3 +106,35 @@ func TestInformationalDoesNotSetStatus(t *testing.T) {
 		t.Fatalf("line: %q", b)
 	}
 }
+
+func TestAggregateSummarizesFast2xxAndLogsErrors(t *testing.T) {
+	b := capture(t)
+	h := Wrap("[x]", Options{
+		Aggregate:       func(r *http.Request) bool { return strings.HasSuffix(r.URL.Path, "/publish") },
+		SummaryInterval: 20 * time.Millisecond,
+	}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("err") == "1" {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	for range 3 {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "https://dragons.example/v2/publish", nil))
+	}
+	if b.Len() != 0 {
+		t.Fatalf("expected buffered aggregation, got: %q", b.String())
+	}
+
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "https://dragons.example/v2/publish?err=1", nil))
+	if !strings.Contains(b.String(), "[x] http POST dragons.example /v2/publish -> 429 ") {
+		t.Fatalf("expected immediate error log, got: %q", b.String())
+	}
+
+	time.Sleep(25 * time.Millisecond)
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "https://dragons.example/v2/publish", nil))
+	if !strings.Contains(b.String(), "[x] http summary (") || !strings.Contains(b.String(), "POST dragons.example /v2/publish -> 200 count=4 ") {
+		t.Fatalf("expected summary line with count=4, got: %q", b.String())
+	}
+}
