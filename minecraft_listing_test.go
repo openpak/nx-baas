@@ -40,7 +40,11 @@ func TestMinecraftListingPrivate(t *testing.T) {
 	}
 	write("PUT", 41, 400)
 	write("PUT", 42, 204)
+	write("PUT", 42, 204)
 	write("DELETE", 41, 204)
+	if len(outboxOf(s, guest.ID)) != 1 || len(outboxOf(s, host.ID)) != 0 {
+		t.Fatal("wrong refresh recipients or duplicates")
+	}
 	if !lookup(guest, now) || lookup(&store.User{ID: "other"}, now) || lookup(guest, now+50) {
 		t.Fatal("visibility or expiry")
 	}
@@ -56,6 +60,9 @@ func TestMinecraftListingPrivate(t *testing.T) {
 	}
 	host.Presence = store.Presence{}
 	write("DELETE", 42, 204)
+	if len(outboxOf(s, guest.ID)) != 2 {
+		t.Fatal("withdrawal refresh")
+	}
 	if lookup(guest, now) {
 		t.Fatal("still visible")
 	}

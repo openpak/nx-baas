@@ -94,5 +94,6 @@ hex Switch user IDs), `gathering` (the Switch allocation) and `app_field`
 Keep the request private. Renew every 15 seconds. The listing expires
 after 45 seconds or on process restart. Only the paired guest's friend
 list can render it, subject to friendship, privacy, blocks and native
-Switch presence. No device claim or global notification is created.
+Switch presence. A presence update refreshes only the guest on creation, replacement,
+removal or expiry. Renewals create no duplicate event or device claim.
 Run `go test . -run TestMinecraftListingPrivate` for visibility and cleanup.

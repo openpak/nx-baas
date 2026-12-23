@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"nx-baas/internal/httpx"
+	"nx-baas/internal/penne"
 	"nx-baas/internal/presence"
 	"nx-baas/internal/store"
 )
@@ -20,19 +21,23 @@ import (
 type minecraftPair struct{ host, guest string }
 type minecraftListings struct {
 	mu    sync.Mutex
-	rooms map[minecraftPair]minecraftRoom
+	rooms map[minecraftPair]*minecraftRoom
 }
 type minecraftRoom struct {
 	gathering uint32
 	until     int64
 	p         store.Presence
+	timer     *time.Timer
 }
 
 func (m *minecraftListings) get(host, guest string, now int64) (store.Presence, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r, ok := m.rooms[minecraftPair{host, guest}]
-	return r.p, ok && now < r.until
+	if !ok || now >= r.until {
+		return store.Presence{}, false
+	}
+	return r.p, true
 }
 
 func (s *Service) MinecraftListing(w http.ResponseWriter, r *http.Request) {
@@ -58,11 +63,7 @@ func (s *Service) MinecraftListing(w http.ResponseWriter, r *http.Request) {
 	k := minecraftPair{q.Host, q.Guest}
 	m := &s.minecraft
 	if r.Method == "DELETE" {
-		m.mu.Lock()
-		if m.rooms[k].gathering == q.Gathering {
-			delete(m.rooms, k)
-		}
-		m.mu.Unlock()
+		s.removeMinecraftListing(k, q.Gathering, nil)
 		w.WriteHeader(204)
 		return
 	}
@@ -103,17 +104,56 @@ func (s *Service) MinecraftListing(w http.ResponseWriter, r *http.Request) {
 	p := store.Presence{State: "ONLINE", AppID: app, PresenceGroupID: app, UpdatedAt: now, AppField: fmt.Sprintf(`{"sys_description":"Playing Alone - Enjoying the view!","0":"%x"}`, b)}
 	m.mu.Lock()
 	if m.rooms == nil {
-		m.rooms = make(map[minecraftPair]minecraftRoom)
+		m.rooms = make(map[minecraftPair]*minecraftRoom)
 	}
-	for key, r := range m.rooms {
-		if r.until <= now {
-			delete(m.rooms, key)
-		}
+	old, ok := m.rooms[k]
+	if ok {
+		old.timer.Stop()
 	}
-	if old, ok := m.rooms[k]; ok && old.gathering == q.Gathering {
+	changed := !ok || old.gathering != q.Gathering || old.until <= now
+	if !changed {
 		p.UpdatedAt = old.p.UpdatedAt
 	}
-	m.rooms[k] = minecraftRoom{q.Gathering, now + 45, p}
+	room := &minecraftRoom{gathering: q.Gathering, until: now + 45, p: p}
+	room.timer = time.AfterFunc(45*time.Second, func() { s.removeMinecraftListing(k, q.Gathering, room) })
+	m.rooms[k] = room
 	m.mu.Unlock()
+	if changed {
+		s.refreshMinecraft(k)
+	}
 	w.WriteHeader(204)
+}
+
+func (s *Service) removeMinecraftListing(k minecraftPair, gid uint32, expected *minecraftRoom) {
+	m := &s.minecraft
+	m.mu.Lock()
+	old, ok := m.rooms[k]
+	if !ok || old.gathering != gid || (expected != nil && old != expected) {
+		m.mu.Unlock()
+		return
+	}
+	old.timer.Stop()
+	delete(m.rooms, k)
+	m.mu.Unlock()
+	s.refreshMinecraft(k)
+}
+
+// The console caches appField. Refresh only its invited viewer, never the
+// subject's other friends. Expiry must also clear the old gathering ID.
+func (s *Service) refreshMinecraft(k minecraftPair) {
+	now := time.Now().Unix()
+	host, guest := s.Store.User(k.host), s.Store.User(k.guest)
+	s.Store.Mu.Lock()
+	visible := host != nil && guest != nil && presence.Visible(guest, host, true)
+	native := host != nil && presence.Aggregate(host, now, presence.Lease()).State != "OFFLINE"
+	s.Store.Mu.Unlock()
+	if native {
+		return
+	}
+	p, ok := s.minecraft.get(k.host, k.guest, now)
+	if !visible || !ok {
+		p = store.Presence{State: "OFFLINE", UpdatedAt: now, LogoutAt: now}
+	}
+	stamp := presence.NextStamp(k.host, k.guest, now)
+	s.Presence.Notify(penne.Delivery{ID: fmt.Sprintf("presence:%s:%s:%d:minecraft", k.host, k.guest, stamp), UserID: k.guest, Kind: penne.EventPresenceUpdated, Payload: map[string]any{"friendId": k.host, "createdAt": stamp, "value": presence.EventValue(k.host, p)}})
 }
