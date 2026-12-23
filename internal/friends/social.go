@@ -262,6 +262,11 @@ func (s *Service) visiblePresenceOn(viewer *store.User, f identity.Friend, now i
 	}
 	agg := presence.Aggregate(subject, now, lease)
 	if agg.State == "OFFLINE" {
+		if listing, ok := s.minecraft.get(subject.ID, viewer.ID, now); ok {
+			return PresenceObj(listing), "Wii U"
+		}
+	}
+	if agg.State == "OFFLINE" {
 		// Nothing of theirs is live on a Switch. The core knows where else
 		// they are, and a friend playing on another console is still somebody
 		// to say hello to.

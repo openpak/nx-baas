@@ -84,3 +84,15 @@ AGPL-3.0-only. See [LICENSE](LICENSE).
 
 - Console user transfer (`migration.*`, `transfer.*`): answers 501; no protocol capture exists (openpak/prds#114).
 - Mii data is not stored; the Mii picture and the nickname are shared with the account.
+
+### Paired Minecraft discovery trial
+
+The private game API accepts PUT and DELETE at `/internal/minecraft/listing`
+with `X-Internal-Key`. A trusted bridge sends `host` and `guest` (16-digit
+hex Switch user IDs), `gathering` (the Switch allocation) and `app_field`
+(the JSON string from the Switch reservation). Omit `app_field` on DELETE.
+Keep the request private. Renew every 15 seconds. The listing expires
+after 45 seconds or on process restart. Only the paired guest's friend
+list can render it, subject to friendship, privacy, blocks and native
+Switch presence. No device claim or global notification is created.
+Run `go test . -run TestMinecraftListingPrivate` for visibility and cleanup.

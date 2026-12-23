@@ -538,6 +538,7 @@ func (s *Service) HandleV2(w http.ResponseWriter, r *http.Request, seg []string,
 // Service is the friends surface (friends, friend requests, relationships, blocks) and the
 // BAAS user and friend objects it renders, over the shared state.
 type Service struct {
+	minecraft minecraftListings
 	*core.Core
 	Presence *presence.Service
 }

@@ -459,6 +459,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("/internal/identity/na/", s.identityNA)
 	mux.HandleFunc("/internal/identity/accounts/", s.identityAccounts)
 	mux.HandleFunc("/internal/identity/presence", s.identityPresence)
+	mux.HandleFunc("/internal/minecraft/listing", s.Friends.MinecraftListing)
 	mux.HandleFunc("/internal/identity/presence/renew", s.identityPresence)
 	mux.HandleFunc("/internal/acbaa/", s.acbaaInternal)
 	if s.PenneFwd != nil {
