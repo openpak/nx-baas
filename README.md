@@ -97,3 +97,13 @@ list can render it, subject to friendship, privacy, blocks and native
 Switch presence. A presence update refreshes only the guest on creation, replacement,
 removal or expiry. Renewals create no duplicate event or device claim.
 Run `go test . -run TestMinecraftListingPrivate` for visibility and cleanup.
+
+### Community profile verification
+
+The internal Community resolver cross-checks the signed Switch ID token,
+PID projection, active link ID and current account status. It never repairs
+links. The application ID is only a routing hint because the application
+metadata supplied during BAAS login is unverified. A match alone cannot
+authorize a Fluxer session. The resolver has no public HTTP route. Session
+resume still needs independent user approval bound to the current link and
+Community identity. Keep existing sign-in, MFA and session revocation checks.

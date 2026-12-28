@@ -47,3 +47,20 @@ func (b *OpenpakBackend) AccountForBaas(baasUID string) (string, bool) {
 	id, ok := b.Proj.ByBaas[baasUID]
 	return id, ok
 }
+
+// CommunityLink checks the current link without creating or restoring one.
+// A local projection can outlive an unlink or an account suspension.
+func (b *OpenpakBackend) CommunityLink(ctx context.Context, account, subject string) string {
+	if b.Links == nil || b.IdentityClient == nil || account == "" || subject == "" || b.Namespace == "" {
+		return ""
+	}
+	link, err := b.Links.GetActiveLinkByAccount(ctx, &accountv1.GetActiveLinkByAccountRequest{AccountId: account, Namespace: b.Namespace})
+	if err != nil || link.GetState() != accountv1.LinkState_LINK_STATE_ACTIVE || link.GetSubjectId() != subject || link.GetAccountId() != account {
+		return ""
+	}
+	current, err := b.IdentityClient.GetAccount(ctx, &accountv1.GetAccountRequest{AccountId: account})
+	if err != nil || current.GetAccountId() != account || current.GetStatus() != accountv1.AccountStatus_ACCOUNT_STATUS_ACTIVE {
+		return ""
+	}
+	return link.GetLinkId()
+}
