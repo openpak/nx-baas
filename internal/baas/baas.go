@@ -52,7 +52,26 @@ func (s *Service) AccessToken(sub string, grant int, bsDid, di, sn string) strin
 	return token.SignJWT(map[string]any{"alg": "RS256", "jku": core.BaasJku + "/1.0.0/internal_certificates", "kid": s.AccKid, "typ": "JWT"}, claims, s.Key)
 }
 
+func (s *Service) communityApplication(raw string) bool {
+	if s.Key == nil || raw == "" || len(raw) > 16384 {
+		return false
+	}
+	c, err := token.ParseJWT(raw, &s.Key.PublicKey)
+	if err != nil || c["iss"] != "aauth-lp1.ndas.srv.nintendo.net" || c["typ"] != "application_auth_token" || c["sub"] != "0100000000001048" {
+		return false
+	}
+	app, _ := c["nintendo"].(map[string]any)
+	iat, _ := c["iat"].(float64)
+	exp, _ := c["exp"].(float64)
+	now := float64(time.Now().Unix())
+	return app["ai"] == c["sub"] && iat > 0 && iat <= now && now < exp && exp-iat <= 87000
+}
+
 func (s *Service) IDToken(u *store.User, id *identity.Identity, username string, app map[string]any) string {
+	return s.idToken(u, id, username, app, false)
+}
+
+func (s *Service) idToken(u *store.User, id *identity.Identity, username string, app map[string]any, community bool) string {
 	now := time.Now().Unix()
 	// VPS parity: the id_token carries an APPLICATION block (ai/at/av/edi/tbh/tbn), taken from
 	// the appAuthNToken when the console sends one, else the VPS defaults.
@@ -71,6 +90,9 @@ func (s *Service) IDToken(u *store.User, id *identity.Identity, username string,
 		"sub":      u.ID, "typ": "id_token",
 	}
 	if id != nil {
+		if community && ai == "0100000000001048" && u.PID != 0 && u.PID == id.PID {
+			claims["openpak:community"] = "device-login-v1"
+		}
 		claims["bs:did"] = id.BsDid
 		if t := s.Acct.NexToken(id.PID, username); t != "" {
 			claims["openpak"] = t
@@ -360,7 +382,7 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request, body []byte) {
 		}
 		s.reportOnline(r.Context(), u, client, clientOS)
 		res := map[string]any{
-			"expiresIn": 10800, "user": s.Friends.UserObj(u, id, ""), "idToken": s.IDToken(u, id, username, app),
+			"expiresIn": 10800, "user": s.Friends.UserObj(u, id, ""), "idToken": s.idToken(u, id, username, app, p == "/1.0.0/login" && httpx.Str(app, "sub") == "0100000000001048" && s.communityApplication(form.Get("appAuthNToken"))),
 			"accessToken": s.AccessToken(u.ID, 2, func() string {
 				if id != nil {
 					return id.BsDid

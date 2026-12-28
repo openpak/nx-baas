@@ -14,8 +14,8 @@ import (
 
 type communityProfile struct{ account, link string }
 
-// The app field is a routing hint, not proof of the calling app. The
-// resulting pair still needs Community approval before session issuance.
+// Require the device-login scope minted for a signed application token.
+// The ordinary game token's application metadata alone is insufficient.
 func (s *Service) communityIdentity(ctx context.Context, raw string) (communityProfile, bool) {
 	var none communityProfile
 	if s.Key == nil || s.Store == nil || s.Locks == nil || s.Locks.Src() == nil || len(raw) > 16384 || raw == "" {
@@ -32,7 +32,7 @@ func (s *Service) communityIdentity(ctx context.Context, raw string) (communityP
 		return none, false
 	}
 	app, _ := claims["nintendo"].(map[string]any)
-	if httpx.Str(app, "ai") != "0100000000001048" {
+	if claims["openpak:community"] != "device-login-v1" || httpx.Str(app, "ai") != "0100000000001048" {
 		return none, false
 	}
 	now := float64(time.Now().Unix())

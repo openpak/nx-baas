@@ -20,7 +20,7 @@ func (b *fakeChatBackend) CommunityLink(_ context.Context, account, subject stri
 func TestCommunityIdentity(t *testing.T) {
 	e := newChatTestEnv(t)
 	now := time.Now().Unix()
-	claims := map[string]any{"iss": core.BaasIssuer, "aud": core.BaasAudience, "typ": "id_token", "sub": "000000000000002a", "iat": now - 5, "exp": now + 300, "nintendo": map[string]any{"ai": "0100000000001048"}}
+	claims := map[string]any{"openpak:community": "device-login-v1", "iss": core.BaasIssuer, "aud": core.BaasAudience, "typ": "id_token", "sub": "000000000000002a", "iat": now - 5, "exp": now + 300, "nintendo": map[string]any{"ai": "0100000000001048"}}
 	sign := func() string { return token.SignJWT(map[string]any{"alg": "RS256", "typ": "JWT"}, claims, e.svc.Key) }
 	check := func(raw string, want bool) {
 		t.Helper()
@@ -35,7 +35,7 @@ func TestCommunityIdentity(t *testing.T) {
 	check(e.naToken("na-alice"), false)
 	chat, _ := e.svc.mintChatDeviceToken("acc-alice", 42)
 	check(chat, false)
-	for k, v := range map[string]any{"sub": "0123456789abcdef", "aud": "other", "iss": "other", "typ": "access_token", "iat": now + 30, "exp": now - 1, "nintendo": map[string]any{"ai": "0100000000001000"}} {
+	for k, v := range map[string]any{"openpak:community": "other", "sub": "0123456789abcdef", "aud": "other", "iss": "other", "typ": "access_token", "iat": now + 30, "exp": now - 1, "nintendo": map[string]any{"ai": "0100000000001000"}} {
 		old := claims[k]
 		claims[k] = v
 		check(sign(), false)
@@ -52,7 +52,7 @@ func TestCommunityIdentity(t *testing.T) {
 func TestInternalProfile(t *testing.T) {
 	e := newChatTestEnv(t)
 	now := time.Now().Unix()
-	raw := token.SignJWT(map[string]any{"alg": "RS256", "typ": "JWT"}, map[string]any{"iss": core.BaasIssuer, "aud": core.BaasAudience, "typ": "id_token", "sub": "000000000000002a", "iat": now - 5, "exp": now + 300, "nintendo": map[string]any{"ai": "0100000000001048"}}, e.svc.Key)
+	raw := token.SignJWT(map[string]any{"alg": "RS256", "typ": "JWT"}, map[string]any{"openpak:community": "device-login-v1", "iss": core.BaasIssuer, "aud": core.BaasAudience, "typ": "id_token", "sub": "000000000000002a", "iat": now - 5, "exp": now + 300, "nintendo": map[string]any{"ai": "0100000000001048"}}, e.svc.Key)
 	t.Setenv("NX_INTERNAL_KEY", "unit")
 	check := func(method, path, key, body string, want int) {
 		t.Helper()

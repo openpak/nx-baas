@@ -102,11 +102,12 @@ Run `go test . -run TestMinecraftListingPrivate` for visibility and cleanup.
 
 The internal Community resolver cross-checks the signed Switch ID token,
 PID projection, active link ID and current account status. It never repairs
-links. The application ID is only a routing hint because the application
-metadata supplied during BAAS login is unverified. A match alone cannot
-authorize a Fluxer session. The resolver has no public HTTP route. Session
-resume still needs independent user approval bound to the current link and
-Community identity. Keep existing sign-in, MFA and session revocation checks.
+links. The Community scope is issued only on device-account login with
+a matching PID and a signed, current application token for 0100000000001048.
+Ordinary game metadata, federation and previous tokens have no such scope.
+The private resolver requires this scope and the live account link. Community
+separately checks membership, account restrictions and second factors.
+Cached tokens from before deployment may require a console restart.
 
 The website can POST a raw Switch ID token (16 KiB maximum) to the
 internal game API at `/internal/switch/community-profile` with
