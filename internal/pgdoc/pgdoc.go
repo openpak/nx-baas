@@ -78,9 +78,17 @@ func (d *DB) get(key string) ([]byte, bool, error) {
 	err := d.pool.QueryRow(ctx, `SELECT CASE WHEN patches IS NULL THEN doc ELSE
             jsonb_set(doc,'{users}',(doc->'users') || patches) END::text
         FROM nxbaas_docs d LEFT JOIN LATERAL (
-          SELECT jsonb_object_agg(user_id,(doc->'users'->user_id) || patch) AS patches
-          FROM nxbaas_presence
-          WHERE document=d.key AND base_version=d.updated_at AND (doc->'users') ? user_id
+          -- Expand the large, compressed users object once. Looking up
+          -- doc->'users' per patch repeatedly decompresses the whole store.
+          WITH current_patches AS MATERIALIZED (
+            SELECT user_id,patch FROM nxbaas_presence
+            WHERE document=d.key AND base_version=d.updated_at
+          )
+          SELECT jsonb_object_agg(u.key,u.value || p.patch) AS patches
+          FROM jsonb_each(CASE WHEN EXISTS (SELECT FROM current_patches)
+                              AND jsonb_typeof(doc->'users')='object'
+                              THEN doc->'users' END) u
+          JOIN current_patches p ON p.user_id=u.key
         ) p ON true WHERE d.key=$1`, key).Scan(&b)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

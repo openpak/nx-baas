@@ -119,3 +119,43 @@ func TestPresenceSnapshot(t *testing.T) {
 		t.Fatalf("retained patches: %d %v", n, err)
 	}
 }
+
+func TestRestartManyPresencePatches(t *testing.T) {
+	url := os.Getenv("NX_BAAS_TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("requires PostgreSQL")
+	}
+	ctx := context.Background()
+	d, err := Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	const k = "test-many-presence.json"
+	defer d.pool.Exec(ctx, "DELETE FROM nxbaas_docs WHERE key=$1", k)
+	_, err = d.pool.Exec(ctx, `INSERT INTO nxbaas_docs(key,doc)
+ SELECT $1,jsonb_build_object('label','kept','users',jsonb_object_agg(i::text,
+ jsonb_build_object('id',i,'info',repeat(md5(i::text),64))))
+ FROM generate_series(1,3000) i`, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = d.pool.Exec(ctx, `INSERT INTO nxbaas_presence(document,user_id,base_version,patch)
+ SELECT key,i::text,updated_at,jsonb_build_object('seq',i)
+ FROM nxbaas_docs CROSS JOIN generate_series(0,167) i WHERE key=$1`, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, ok, err := d.get(k)
+	if err != nil || !ok {
+		t.Fatalf("restart read %v: %v", ok, err)
+	}
+	var valid bool
+	err = d.pool.QueryRow(ctx, `SELECT count(*)=3000 AND count(value->'seq')=167 AND
+ bool_and(value->>'id'=key AND value->>'info'=repeat(md5(key),64) AND
+ CASE WHEN key::int<=167 THEN value->>'seq'=key ELSE NOT value ? 'seq' END)
+ AND $1::jsonb->>'label'='kept' FROM jsonb_each($1::jsonb->'users')`, string(b)).Scan(&valid)
+	if err != nil || !valid {
+		t.Fatalf("presence merge failed: %v", err)
+	}
+}

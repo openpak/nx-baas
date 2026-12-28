@@ -141,7 +141,10 @@ after deploying a build with `proxyproto.go`.
 Back up the whole database. The service creates `nxbaas_presence` on startup.
 Each user has at most one patch per document. A heartbeat changes that row
 without rewriting the entire account directory. Reads merge patches for the
-current document version. Full saves fold them into the snapshot and remove
+current document version. Startup expands the user directory once for the
+join and ignores patches for removed users. Keep the ten-second read deadline
+and check startup with pending patches before restarting a busy instance.
+Full saves fold them into the snapshot and remove
 the patches atomically, including when an account is erased.
 
 A rollback to a version without patch support reads the last full snapshot.
