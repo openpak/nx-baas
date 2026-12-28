@@ -168,6 +168,7 @@ func main() {
 		} else {
 			defer closeStore(func() { _ = cl.Close() })
 			s.consoleSvc().Chat = cl
+			s.consoleSvc().CommunityAlerts = services.NewCommunityAlerts(os.Getenv("COMMUNITY_ALERTS_SOCKET"))
 			log.Printf("[nx-baas] chat: %s", addr)
 		}
 	}

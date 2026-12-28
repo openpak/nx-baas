@@ -163,3 +163,33 @@ Send `SIGTERM` or `SIGINT` and allow at least 10 seconds before a forced stop.
 The process drains the console, game API and optional plain HTTP listeners for up to six seconds.
 Connections still open at the deadline are closed. A normal stop exits with
 status zero. Check the logs for interrupted requests before retrying a write.
+
+## Optional Switch Community alert source
+
+Leave `COMMUNITY_ALERTS_SOCKET` unset until a trusted permission service is
+available. This integration requires the existing chat service. Configure
+an absolute Unix socket path inside the container and restrict the socket
+to the two services. No Internet fallback or redirects are supported.
+
+A device poll of `GET /_openpak/chat/events` can carry one
+`X-OpenPak-Community-Installation` header with a random 32-byte installation
+secret encoded as 64 lowercase hex characters. Never put it in a query or
+proxy logs. A chat device bearer must also match the current PID mapping
+and pass account checks at response time. A lobby session alone is insufficient.
+
+The server sends a single JSON POST to `/v1/switch/snapshot` on the socket
+when returning events or completing an idle poll. The fields are `account`
+(the OpenPak account ID) and `installation_sha256` (lowercase hex SHA-256
+of the ASCII header value). The provider must verify the exact installation
+and account have active consent, check eligibility, and suppress blocked,
+muted or already read DMs. It must revoke access on sign-out or unlinking.
+Return 204 on denial. A successful 200 body is exactly 51 ASCII bytes,
+with no trailing newline, in the form `grant:sequence:notify`. Use a fresh
+32-digit lowercase hex grant per consent epoch, a 16-digit lowercase hex
+monotonic sequence and 1 for an eligible alert or 0 for silent advancement.
+Do not include message data. The optional JSON field `community_dm` contains
+only this value. Lookup failures, malformed bodies and timeouts (500 ms)
+omit the field and leave the normal chat response available.
+
+This adapter alone does not provision installation secrets, register
+consent or enable Switch background delivery.

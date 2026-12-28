@@ -1,0 +1,96 @@
+package services
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestCommunityAlerts(t *testing.T) {
+	dir, err := os.MkdirTemp("", "ca")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	socket := filepath.Join(dir, "s")
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	installation := strings.Repeat("ab", 32)
+	signal := strings.Repeat("3", 32) + ":0000000000000001:1"
+	var calls atomic.Int32
+	var reply atomic.Value
+	reply.Store(signal)
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		var body map[string]string
+		if r.Method != "POST" || r.URL.RequestURI() != "/v1/switch/snapshot" || r.Header.Get("Authorization") != "" || r.Header.Get(installationHeader) != "" ||
+			json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 2 || body["account"] != "acc-me" || body["installation_sha256"] != fmt.Sprintf("%x", sha256.Sum256([]byte(installation))) {
+			t.Error("unexpected snapshot request")
+			w.WriteHeader(403)
+			return
+		}
+		switch data := reply.Load().(string); data {
+		case "deny":
+			w.WriteHeader(403)
+		case "redirect":
+			http.Redirect(w, r, "/other", 307)
+		case "slow":
+			select {
+			case <-r.Context().Done():
+			case <-time.After(time.Second):
+			}
+		default:
+			fmt.Fprint(w, data)
+		}
+	})}
+	go server.Serve(ln)
+	defer server.Close()
+	e := newChatTestEnv(t)
+	tok, _ := e.svc.mintChatDeviceToken("acc-me", 7)
+	wrong, _ := e.svc.mintChatDeviceToken("acc-me", 42)
+	poll := func(auth, key, timeout, want string) {
+		t.Helper()
+		w := e.req("GET", "/_openpak/chat/events?timeout="+timeout, auth, "", nil, map[string]string{installationHeader: key})
+		var body map[string]json.RawMessage
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &body) != nil || body["latest_id"] == nil || body["events"] == nil || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
+			t.Fatalf("chat unavailable %d", w.Code)
+		}
+		got, exists := body["community_dm"]
+		if (want == "") != (!exists) || (exists && string(got) != fmt.Sprintf("%q", want)) {
+			t.Fatal("unexpected Community field")
+		}
+	}
+	poll(tok, installation, "0", "")
+	e.svc.CommunityAlerts = NewCommunityAlerts(socket)
+	poll(tok, "", "0", "")
+	poll(tok, installation+"0", "0", "")
+	poll(e.naToken("na-me"), installation, "0", "")
+	poll(wrong, installation, "0", "")
+	if calls.Load() != 0 {
+		t.Fatal("unexpected lookup")
+	}
+	poll(tok, installation, "0", signal)
+	poll(tok, installation, "10ms", signal)
+	if calls.Load() != 2 {
+		t.Fatal("expected one lookup per response")
+	}
+	for _, bad := range []string{"deny", "redirect", signal + "x", signal[:50] + "2", "", strings.Repeat("x", 8192), "slow"} {
+		reply.Store(bad)
+		poll(tok, installation, "0", "")
+	}
+	if calls.Load() != 9 {
+		t.Fatal("unexpected retry or redirect")
+	}
+	server.Close()
+	poll(tok, installation, "0", "")
+}

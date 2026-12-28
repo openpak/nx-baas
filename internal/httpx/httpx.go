@@ -56,6 +56,8 @@ func HostOf(r *http.Request) string {
 	return h
 }
 
+const CommunityInstallationHeader = "X-OpenPak-Community-Installation"
+
 // Dump logs a request the server does not (fully) understand. By default it
 // names the route, the header names and the body's size: header values, query
 // values and bodies carry tokens, ids and names. NXBAAS_TRACE_BODIES=1 (never in
@@ -73,6 +75,9 @@ func Dump(r *http.Request, body []byte, tag string) {
 	}
 	var hdr strings.Builder
 	for k, v := range r.Header {
+		if strings.EqualFold(k, CommunityInstallationHeader) {
+			continue
+		}
 		if k == "Authorization" && len(v) > 0 && len(v[0]) > 40 {
 			fmt.Fprintf(&hdr, " %s: %s...;", k, v[0][:40])
 			continue

@@ -217,7 +217,8 @@ type Service struct {
 	SavesKey string
 	// Chat talks to openpak/chat over internal gRPC for Lhub direct messages; nil when
 	// CHAT_GRPC_ADDR is unset (all /_openpak/chat/* routes answer 503).
-	Chat ChatClient
+	Chat            ChatClient
+	CommunityAlerts *CommunityAlerts
 	// RewardsURL / RewardsKey proxy /_openpak/rewards/* to openpak-rewards's
 	// /internal/v1/console/* endpoints for the Switch Rewards Library Applet.
 	RewardsURL  string

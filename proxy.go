@@ -49,6 +49,7 @@ func newCaptureProxy(upstream string) http.Handler {
 		},
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Del(httpx.CommunityInstallationHeader)
 		body, _ := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		httpx.Dump(r, passwordRe.ReplaceAll(body, []byte("password=***")), ">>> capture")

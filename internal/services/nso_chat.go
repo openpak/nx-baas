@@ -70,8 +70,9 @@ type chatEventDTO struct {
 }
 
 type chatEventsResponseDTO struct {
-	LatestID string         `json:"latest_id"`
-	Events   []chatEventDTO `json:"events"`
+	CommunityDM string         `json:"community_dm,omitempty"`
+	LatestID    string         `json:"latest_id"`
+	Events      []chatEventDTO `json:"events"`
 }
 
 type chatDeviceTokenDTO struct {
@@ -488,7 +489,7 @@ func (s *Service) chatEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(resp.Events) > 0 || timeout <= 0 {
-		httpx.WriteJSON(w, http.StatusOK, resp)
+		s.writeChatEvents(w, r, account, resp)
 		return
 	}
 
@@ -502,7 +503,7 @@ func (s *Service) chatEvents(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case <-deadline.C:
-			httpx.WriteJSON(w, http.StatusOK, resp)
+			s.writeChatEvents(w, r, account, resp)
 			return
 		case <-waitCh:
 			next, err := s.pollChatEvents(r.Context(), account, afterID)
@@ -511,7 +512,7 @@ func (s *Service) chatEvents(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if len(next.Events) > 0 {
-				httpx.WriteJSON(w, http.StatusOK, next)
+				s.writeChatEvents(w, r, account, next)
 				return
 			}
 			resp = next
@@ -522,7 +523,7 @@ func (s *Service) chatEvents(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if len(next.Events) > 0 {
-				httpx.WriteJSON(w, http.StatusOK, next)
+				s.writeChatEvents(w, r, account, next)
 				return
 			}
 			resp = next
