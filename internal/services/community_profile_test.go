@@ -2,8 +2,10 @@ package services
 
 import (
 	"context"
+	"net/http/httptest"
 	"nx-baas/internal/core"
 	"nx-baas/internal/token"
+	"strings"
 	"testing"
 	"time"
 )
@@ -45,4 +47,31 @@ func TestCommunityIdentity(t *testing.T) {
 	check(good, false)
 	delete(e.acct.byPID, 42)
 	check(good, false)
+}
+
+func TestInternalProfile(t *testing.T) {
+	e := newChatTestEnv(t)
+	now := time.Now().Unix()
+	raw := token.SignJWT(map[string]any{"alg": "RS256", "typ": "JWT"}, map[string]any{"iss": core.BaasIssuer, "aud": core.BaasAudience, "typ": "id_token", "sub": "000000000000002a", "iat": now - 5, "exp": now + 300, "nintendo": map[string]any{"ai": "0100000000001048"}}, e.svc.Key)
+	t.Setenv("NX_INTERNAL_KEY", "unit")
+	check := func(method, path, key, body string, want int) {
+		t.Helper()
+		r := httptest.NewRequest(method, "/internal/switch/community-profile"+path, strings.NewReader(body))
+		r.Header.Set("X-Internal-Key", key)
+		w := httptest.NewRecorder()
+		e.svc.CommunityProfile(w, r)
+		if w.Code != want || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") || (want == 200 && strings.TrimSpace(w.Body.String()) != "{\"account\":\"acc-alice\",\"link\":\"current-link\"}") || (want != 200 && w.Body.Len() != 0) {
+			t.Fatalf("unexpected result %d", w.Code)
+		}
+	}
+	check("POST", "", "unit", raw, 200)
+	check("POST", "", "", raw, 403)
+	check("GET", "", "unit", raw, 403)
+	check("POST", "?user=42", "unit", raw, 403)
+	check("POST", "", "unit", strings.Repeat("x", 16385), 400)
+	check("POST", "", "unit", e.naToken("na-alice"), 403)
+	t.Setenv("NX_INTERNAL_KEY", "")
+	t.Setenv("OPENPAK_INTERNAL_KEY", "")
+	t.Setenv("NX_INTERNAL_INSECURE", "1")
+	check("POST", "", "", raw, 403)
 }

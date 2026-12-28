@@ -436,6 +436,13 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("/internal/photon-identity", s.photonIdentity)
 	mux.HandleFunc("/internal/mint-token", s.mintToken)
 	mux.HandleFunc("/internal/switch/identity", s.switchIdentity)
+	mux.HandleFunc("/internal/switch/community-profile", func(w http.ResponseWriter, r *http.Request) {
+		if s.CommunityProfile == nil {
+			w.WriteHeader(403)
+			return
+		}
+		s.CommunityProfile(w, r)
+	})
 	mux.HandleFunc("/internal/switch/friend-code", s.switchFriendCode)
 	mux.HandleFunc("/internal/switch/account-by-friend-code", s.SwitchAccountByFriendCode)
 	mux.HandleFunc("/internal/switch/player", s.SwitchPlayer)
@@ -479,6 +486,7 @@ func (s *Service) Handler() http.Handler {
 // Service is the game-facing internal API (plain HTTP on NX_API_ADDR): what game servers,
 // the website and the split-out services ask the core. It holds no state of its own.
 type Service struct {
+	CommunityProfile http.HandlerFunc
 	*core.Core
 	Locks       *bans.Checker
 	Dauth       *dauth.Service

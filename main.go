@@ -402,7 +402,7 @@ func (s *server) baasSvc() *baas.Service {
 // gameAPISvc is the game API over the current services and forwarders. It keeps no state, so
 // it is built afresh: a test that installs a forwarder after the first call still sees it.
 func (s *server) gameAPISvc() *gameapi.Service {
-	return &gameapi.Service{Core: s.Core, Locks: s.locks(), Dauth: s.dauthSvc(), Invitations: s.invitationsSvc(),
+	return &gameapi.Service{CommunityProfile: s.consoleSvc().CommunityProfile, Core: s.Core, Locks: s.locks(), Dauth: s.dauthSvc(), Invitations: s.invitationsSvc(),
 		Presence: s.presenceSvc(), NA: s.naSvc(), BAAS: s.baasSvc(), Friends: s.friendsSvc(), Acbaa: s.acbaaSvc(),
 		Submit: s.submitNotification}
 }

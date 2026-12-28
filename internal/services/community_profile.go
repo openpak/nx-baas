@@ -2,6 +2,9 @@ package services
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"strings"
 	"time"
 
 	"nx-baas/internal/core"
@@ -52,4 +55,27 @@ func (s *Service) communityIdentity(ctx context.Context, raw string) (communityP
 		return none, false
 	}
 	return communityProfile{account, link}, true
+}
+
+// CommunityProfile is only registered on the internal game API. Never
+// accept a caller-supplied account ID, cookie or alert device token.
+func (s *Service) CommunityProfile(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != "POST" || r.URL.RawQuery != "" || httpx.Getenv("NX_INTERNAL_KEY", httpx.Getenv("OPENPAK_INTERNAL_KEY", "")) == "" || !httpx.InternalOK(r) {
+		w.WriteHeader(403)
+		return
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16384))
+	if err != nil || strings.ContainsAny(string(raw), " \t\r\n") {
+		w.WriteHeader(400)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+	defer cancel()
+	profile, ok := s.communityIdentity(ctx, string(raw))
+	if !ok {
+		w.WriteHeader(403)
+		return
+	}
+	httpx.WriteJSON(w, 200, map[string]string{"account": profile.account, "link": profile.link})
 }

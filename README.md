@@ -107,3 +107,10 @@ metadata supplied during BAAS login is unverified. A match alone cannot
 authorize a Fluxer session. The resolver has no public HTTP route. Session
 resume still needs independent user approval bound to the current link and
 Community identity. Keep existing sign-in, MFA and session revocation checks.
+
+The website can POST a raw Switch ID token (16 KiB maximum) to the
+internal game API at `/internal/switch/community-profile` with
+`X-Internal-Key`. A configured internal key is required even in insecure
+development mode. Only a current active Switch link returns the account
+and link IDs for private comparison. This endpoint neither issues nor
+stores sessions. Keep request bodies and internal responses out of logs.
