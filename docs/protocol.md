@@ -84,8 +84,19 @@ development only, never production);
 
 ## Switch Online and News
 
-`*.nso.nintendo.net` serves the HOME Menu's Switch Online page (Lhub, any path, the paywall
-`launch?from=paywall…` included): membership is always active, Expansion Pack too, because
+The HOME NsoApplet opens the root of `lp1.nso.nintendo.net`. It stays on that
+origin and loads `/chat-lite/` from OpenPak Community. The adapter forwards
+only the HTML, CSS, JS and the v1 calls for Switch login, current user,
+DM and channel lists, message history, sends, read receipts and logout.
+The client requests a fresh player token through `nx.lhub.requestNaIdToken`.
+Only the silent Lhub client grant with a valid NA access token, the HOME
+redirect and a matching player gets `lhub-login-v1`. The internal profile
+resolver checks the current link and account restrictions before Community
+applies its own eligibility checks. No last-player or lobby cookie fallback.
+GameShare's native device grant remains independent.
+
+Other paths on `*.nso.nintendo.net`, including `launch?from=paywall…`, retain
+the membership page. Membership is always active, Expansion Pack too, because
 OpenPak sells nothing. `fw-api.<env>.nso.nintendo.net/v1/events` answers an empty list and
 logs the request. The News channel and native game BCAT are nx-bcat's: the bcat hosts reach
 it through Traefik (or `NX_BCAT_URL`). What stays here is the push that tells consoles a

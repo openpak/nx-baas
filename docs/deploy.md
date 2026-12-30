@@ -1,5 +1,14 @@
 # Deploy: nx-baas
 
+## HOME Chat
+
+Allow outbound HTTPS to community.openpak.org and deploy the Website
+Chat Lite build with selected-player login before activating this adapter.
+Set `NX_HOME_CHAT=0` and restart to restore the prior HOME page and disable
+the Lhub login grant. Leave unset for normal Chat. Test opening and closing
+from HOME with a linked profile and confirm the player before sending.
+Membership prompts and the Rewards applet use separate routes.
+
 ## Environment
 
 Env: `NX_ADDR`, `NX_DATA`, `ACCOUNT_API`, `OPENPAK_SECRET`, `OPENPAK_ADMIN_KEY`,

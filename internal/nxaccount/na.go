@@ -24,6 +24,7 @@ import (
 )
 
 type Code struct {
+	home     bool
 	PID      uint64
 	Username string
 	ClientID string
@@ -185,6 +186,9 @@ func (s *Service) NAIDToken(c Code, accessToken, code string) string {
 	claims := map[string]any{
 		"aud": c.ClientID, "exp": now + 900, "iat": now, "iss": core.NaIssuer, "jti": token.UUID4(), "sub": c.NaID,
 	}
+	if c.home && c.ClientID == LhubClient && code != "" && accessToken == "" {
+		claims["openpak:community"] = "lhub-login-v1"
+	}
 	if c.Nonce != "" {
 		claims["nonce"] = c.Nonce
 	}
@@ -273,6 +277,7 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request, body []byte) {
 			return
 		}
 		c := Code{PID: pid, Username: id.Nickname, ClientID: form.Get("client_id"), NaID: id.NaID, Nonce: form.Get("nonce"), Created: time.Now()}
+		c.home = err == nil && homeGrant(form, cl, id.NaID)
 		code := s.IssueCode(c)
 		frag := url.Values{"state": {form.Get("state")}, "session_state": {token.RandHex(11)}, "code": {code}}
 		if strings.Contains(form.Get("response_type"), "id_token") {

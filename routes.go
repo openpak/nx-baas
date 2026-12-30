@@ -68,6 +68,10 @@ var pctlPinInBody = regexp.MustCompile(`("(?:synchronizedUnlockCode|unlockCode|u
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	host := httpx.HostOf(r)
+	// Chat carries private messages and credentials. Keep it outside debug body logging.
+	if services.HomeChat(w, r) {
+		return
+	}
 	// Scarlet and Violet open this host in the console browser. Keep news
 	// separate from account routes and never forward the query or body.
 	if host == "news-lp1.pokemon-home.com" {

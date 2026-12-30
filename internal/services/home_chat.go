@@ -1,0 +1,135 @@
+package services
+
+import (
+	"bytes"
+	"io"
+	"log"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"nx-baas/internal/httpx"
+)
+
+const homeOrigin = "https://lp1.nso.nintendo.net"
+const communityOrigin = "https://community.openpak.org"
+
+var chatMessages = regexp.MustCompile("^/api/v1/channels/[1-9][0-9]{0,19}/messages$")
+var chatAck = regexp.MustCompile("^/api/v1/channels/[1-9][0-9]{0,19}/messages/[1-9][0-9]{0,19}/ack$")
+var chatHTTP = &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+// HOME systemWeb stays on its launch origin. Forward only the three static
+// assets and the calls used by Chat. Do not copy console cookies, device
+// identifiers, referer, arbitrary query strings or upstream redirects.
+func HomeChat(w http.ResponseWriter, r *http.Request) bool {
+	if httpx.HostOf(r) != "lp1.nso.nintendo.net" || httpx.Getenv("NX_HOME_CHAT", "1") != "1" {
+		return false
+	}
+	return serveHomeChat(w, r, chatHTTP)
+}
+
+func serveHomeChat(w http.ResponseWriter, r *http.Request, client *http.Client) bool {
+	path := r.URL.Path
+	if path == "/" && r.Method == "GET" && r.URL.Query().Get("from") != "paywall" && strings.Contains(r.UserAgent(), "NsoApplet") {
+		w.Header().Set("Cache-Control", "private, no-store")
+		http.Redirect(w, r, "/chat-lite/", http.StatusFound)
+		return true
+	}
+	if !strings.HasPrefix(path, "/chat-lite/") && !strings.HasPrefix(path, "/api/v1/") {
+		return false
+	}
+	h := w.Header()
+	h.Set("Cache-Control", "private, no-store")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+	asset := map[string]string{"/chat-lite/": "text/html", "/chat-lite/chat.css": "text/css", "/chat-lite/chat.js": "application/javascript"}[path]
+	login := path == "/api/v1/auth/openpak/switch-login"
+	query := r.URL.RawQuery
+	allowed := false
+	switch r.Method {
+	case "GET":
+		allowed = query == "" && (asset != "" || path == "/api/v1/users/@me" || path == "/api/v1/users/@me/channels" || path == "/api/v1/guilds/1582520607717720065/channels") || query == "limit=25" && chatMessages.MatchString(path)
+	case "POST":
+		allowed = query == "" && r.Header.Get("Content-Type") == "application/json" && (login || path == "/api/v1/auth/logout" || chatMessages.MatchString(path) || chatAck.MatchString(path))
+	}
+	if !allowed || r.URL.RawPath != "" {
+		http.NotFound(w, r)
+		return true
+	}
+	if origin := r.Header.Get("Origin"); origin != "" && origin != homeOrigin {
+		w.WriteHeader(403)
+		return true
+	}
+	var body []byte
+	if r.Method == "POST" {
+		var err error
+		body, err = io.ReadAll(http.MaxBytesReader(w, r.Body, 17408))
+		if err != nil {
+			w.WriteHeader(413)
+			return true
+		}
+	}
+	if query != "" {
+		path += "?" + query
+	}
+	up, err := http.NewRequestWithContext(r.Context(), r.Method, communityOrigin+path, bytes.NewReader(body))
+	if err != nil {
+		w.WriteHeader(500)
+		return true
+	}
+	if asset == "" {
+		if r.Header.Get("X-Fluxer-Features") != "channel_threads" {
+			w.WriteHeader(403)
+			return true
+		}
+		up.Header.Set("X-Fluxer-Features", "channel_threads")
+		if !login {
+			auth := r.Header.Get("Authorization")
+			if auth == "" || strings.ContainsAny(auth, " \t") {
+				w.WriteHeader(401)
+				return true
+			}
+			up.Header.Set("Authorization", auth)
+		}
+		if r.Method == "POST" {
+			up.Header.Set("Content-Type", "application/json")
+		}
+	}
+	resp, err := client.Do(up)
+	if err != nil {
+		w.WriteHeader(502)
+		return true
+	}
+	defer resp.Body.Close()
+	if login || asset == "text/html" {
+		log.Printf("[nso] HOME Chat login=%t status=%d", login, resp.StatusCode)
+	}
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		w.WriteHeader(502)
+		return true
+	}
+	if resp.StatusCode >= 400 {
+		w.WriteHeader(resp.StatusCode)
+		return true
+	}
+	if asset == "" {
+		asset = "application/json"
+	}
+	if resp.StatusCode != 204 && !strings.HasPrefix(resp.Header.Get("Content-Type"), asset) {
+		w.WriteHeader(502)
+		return true
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, (4<<20)+1))
+	if err != nil || len(data) > 4<<20 {
+		w.WriteHeader(502)
+		return true
+	}
+	h.Set("Content-Type", asset+"; charset=utf-8")
+	w.WriteHeader(resp.StatusCode)
+	if len(data) > 0 {
+		w.Write(data)
+	}
+	return true
+}

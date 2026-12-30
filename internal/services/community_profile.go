@@ -9,12 +9,13 @@ import (
 
 	"nx-baas/internal/core"
 	"nx-baas/internal/httpx"
+	"nx-baas/internal/nxaccount"
 	"nx-baas/internal/token"
 )
 
 type communityProfile struct{ account, link string }
 
-// Require the device-login scope minted for a signed application token.
+// Require a signed GameShare grant or the selected HOME player grant.
 // The ordinary game token's application metadata alone is insufficient.
 func (s *Service) communityIdentity(ctx context.Context, raw string) (communityProfile, bool) {
 	var none communityProfile
@@ -28,20 +29,38 @@ func (s *Service) communityIdentity(ctx context.Context, raw string) (communityP
 		return none, false
 	}
 	claims, err := token.ParseJWT(raw, &s.Key.PublicKey)
-	if err != nil || httpx.Str(claims, "iss") != core.BaasIssuer || httpx.Str(claims, "aud") != core.BaasAudience || httpx.Str(claims, "typ") != "id_token" {
-		return none, false
-	}
-	app, _ := claims["nintendo"].(map[string]any)
-	if claims["openpak:community"] != "device-login-v1" || httpx.Str(app, "ai") != "0100000000001048" {
+	if err != nil {
 		return none, false
 	}
 	now := float64(time.Now().Unix())
 	issued, _ := claims["iat"].(float64)
 	expires, _ := claims["exp"].(float64)
-	if issued > now || expires <= now || issued >= expires || expires-issued > 10800 {
+	if issued <= 0 || issued > now || expires <= now || issued >= expires || expires-issued > 10800 {
 		return none, false
 	}
 	subject := httpx.Str(claims, "sub")
+	switch claims["openpak:community"] {
+	case "lhub-login-v1":
+		if httpx.Getenv("NX_HOME_CHAT", "1") != "1" {
+			return none, false
+		}
+		if claims["iss"] != core.NaIssuer || claims["aud"] != nxaccount.LhubClient || claims["typ"] != nil || expires-issued > 900 || subject == "" || httpx.Str(claims, "c_hash") == "" {
+			return none, false
+		}
+		pid := s.Store.PIDForNA(subject)
+		user := s.Store.UserByPID(pid)
+		if pid == 0 || user == nil || user.NaID != subject || s.Locks.PIDLock(pid) != "" {
+			return none, false
+		}
+		subject = user.ID
+	case "device-login-v1":
+		app, _ := claims["nintendo"].(map[string]any)
+		if claims["iss"] != core.BaasIssuer || claims["aud"] != core.BaasAudience || claims["typ"] != "id_token" || httpx.Str(app, "ai") != "0100000000001048" {
+			return none, false
+		}
+	default:
+		return none, false
+	}
 	u := s.Store.User(subject)
 	if subject == "" || u == nil || u.ID != subject || u.PID == 0 {
 		return none, false

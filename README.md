@@ -15,7 +15,7 @@ OpenPak's Switch BAAS Server.
 | Endpoint | What |
 | --- | --- |
 | `*.baas.nintendo.com`, `accounts.nintendo.com` | Identity, friends and presence for a console, and the Nintendo Account link flow |
-| `*.nso.nintendo.net` | The HOME Menu's Switch Online page (Lhub) and optional direct-message routes (`/_openpak/chat/*`) |
+| `*.nso.nintendo.net` | OpenPak Chat on HOME (Lhub), membership prompts and optional legacy direct-message routes (`/_openpak/chat/*`) |
 | `web-*.znc.srv.nintendo.net`, `api-*.znc.srv.nintendo.net` | Voice-chat lobby page (`/lobby/`) and NEX SmartDeviceVoiceChat API (`/v1/NX/*`) |
 | `api.hac.<env>.acbaa.srv.nintendo.net` | Animal Crossing: New Horizons web API (registration, friends, postcards, Dream Islands, Happy Home Network, and resource uploads/downloads) |
 | `app.splatoon2.nintendo.net`, `app-dd1.splatoon2.nintendo.net` | Splatoon 2 in-game League Battle Rankings webview (`/in_app/league_match_ranking/`), fed from `switch-nex`'s `/api/v1/league.json` |
