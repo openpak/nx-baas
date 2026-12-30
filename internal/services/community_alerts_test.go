@@ -34,10 +34,14 @@ func TestCommunityAlerts(t *testing.T) {
 		calls.Add(1)
 		var body map[string]string
 		if r.URL.RequestURI() == "/v1/switch/home" {
-			if r.Method != "POST" || json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 3 ||
+			if r.Method != "POST" || json.NewDecoder(r.Body).Decode(&body) != nil || (len(body) != 3 && body["preview"] != "1") ||
 				body["link_sha256"] != fmt.Sprintf("%x", sha256.Sum256([]byte("switch-alert-link-v1\x00third"))) ||
 				body["account"] != "acc-me" || body["installation_sha256"] != fmt.Sprintf("%x", sha256.Sum256([]byte(installation))) {
 				t.Error("bad HOME signal binding")
+			}
+			if body["preview"] == "1" {
+				json.NewEncoder(w).Encode(map[string]string{"signal": signal, "name": "Sam", "text": "Hello", "avatar": "000000000000002a"})
+				return
 			}
 			fmt.Fprint(w, signal)
 			return
@@ -139,6 +143,11 @@ func TestCommunityAlerts(t *testing.T) {
 	poll(tok, "home-"+installation, "0", signal)
 	if calls.Load() != 12 {
 		t.Fatal("unexpected HOME requests")
+	}
+	w := e.req("GET", "/_openpak/chat/events?timeout=0", tok, "", nil, map[string]string{installationHeader: "home-" + installation, "X-OpenPak-Chat-Preview": "1"})
+	var response chatEventsResponseDTO
+	if json.Unmarshal(w.Body.Bytes(), &response) != nil || response.CommunityDM != signal || response.CommunityPreview == nil || *response.CommunityPreview != (communityPreview{Name: "Sam", Text: "Hello", Avatar: 42}) {
+		t.Fatal("missing bound preview")
 	}
 	server.Close()
 	poll(tok, installation, "0", "")

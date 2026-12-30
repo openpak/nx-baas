@@ -52,7 +52,7 @@ func serveHomeChat(w http.ResponseWriter, r *http.Request, client *http.Client) 
 	case "GET":
 		allowed = query == "" && (asset != "" || path == "/api/v1/users/@me" || path == "/api/v1/users/@me/channels" || path == "/api/v1/guilds/1582520607717720065/channels") || query == "limit=25" && chatMessages.MatchString(path)
 	case "POST":
-		allowed = query == "" && r.Header.Get("Content-Type") == "application/json" && (login || path == "/api/v1/users/@me/openpak/home-alerts" || path == "/api/v1/auth/logout" || chatMessages.MatchString(path) || chatAck.MatchString(path))
+		allowed = query == "" && r.Header.Get("Content-Type") == "application/json" && (login || path == "/api/v1/auth/logout" || chatMessages.MatchString(path) || chatAck.MatchString(path))
 	}
 	if !allowed || r.URL.RawPath != "" {
 		http.NotFound(w, r)

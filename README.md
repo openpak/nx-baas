@@ -100,9 +100,9 @@ Run `go test . -run TestMinecraftListingPrivate` for visibility and cleanup.
 
 ### Switch Community alerts
 
-HOME Chat accepts opt-in for one recent game installation using the selected
-player’s proof. The poller identifies HOME registrations with a separate
-header prefix. The private socket receives the server-verified link digest.
+HOME alerts follow the single verified player without browser setup.
+The poller requests a preview only for HOME, and the private socket
+receives the server-verified link digest.
 With the Community alerts socket enabled, new chat device tokens carry
 an optional digest of the current account link. An old or unbound token
 still supports ordinary chat. Only a matching live link can return a

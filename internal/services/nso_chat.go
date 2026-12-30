@@ -69,10 +69,17 @@ type chatEventDTO struct {
 	SentAt       string `json:"sent_at"`
 }
 
+type communityPreview struct {
+	Name   string `json:"from_username"`
+	Text   string `json:"preview"`
+	Avatar uint64 `json:"from_nsa_id"`
+}
+
 type chatEventsResponseDTO struct {
-	CommunityDM string         `json:"community_dm,omitempty"`
-	LatestID    string         `json:"latest_id"`
-	Events      []chatEventDTO `json:"events"`
+	CommunityPreview *communityPreview `json:"community_preview,omitempty"`
+	CommunityDM      string            `json:"community_dm,omitempty"`
+	LatestID         string            `json:"latest_id"`
+	Events           []chatEventDTO    `json:"events"`
 }
 
 type chatDeviceTokenDTO struct {

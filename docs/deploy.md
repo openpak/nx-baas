@@ -198,19 +198,18 @@ ordinary chat only. Tokens issued before activation or a link change need
 renewal for alerts (restart the poller or wait for renewal). Before the
 snapshot and before returning a signal, repeat the live link check with
 a 500 ms timeout per lookup. On failure omit the field. This check is in
-addition to installation consent. It does not erase existing consent when
+addition to standalone installation consent. It does not erase existing consent when
 a new device token is issued.
 
 For HOME registration, updated msgd prefixes the installation header
 with `home-`. Hash only the 64 lowercase hex characters following the prefix.
 Send the same private fields and the verified link digest as `link_sha256`
-to `/v1/switch/home`. Never accept a client-supplied link digest. The provider
-advertises this installation to the same linked player for 90 seconds.
-The HOME proxy allows authenticated POST JSON to
-`/api/v1/users/@me/openpak/home-alerts` without query strings. The provider
-requires fresh profile proof and explicit confirmation for enablement.
-Older providers return no signal. Neither the browser nor the private
-socket receives the raw installation key.
+to `/v1/switch/home`. Never accept a client-supplied link digest. HOME follows the verified active player without a browser registration.
+For HOME only, X-OpenPak-Chat-Preview: 1 adds preview "1" to the socket
+request. Accept at most 2048 bytes with signal, name, text and a 16-hex
+avatar reference for a notifying response. Return community_preview
+(from_username, preview, from_nsa_id) only after revalidating the live
+link. Legacy clients receive only community_dm. Never log response bodies.
 
 For standalone Chat the server sends a single JSON POST to `/v1/switch/snapshot` on the socket
 when returning events or completing an idle poll. The fields are `account`

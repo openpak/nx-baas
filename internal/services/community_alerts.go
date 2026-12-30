@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -44,36 +45,51 @@ func NewCommunityAlerts(socket string) *CommunityAlerts {
 	}}
 }
 
-func (a *CommunityAlerts) snapshot(ctx context.Context, account, installation, link string) string {
+func (a *CommunityAlerts) snapshot(ctx context.Context, account, installation, link string, rich bool) (string, *communityPreview) {
 	digest := sha256.Sum256([]byte(installation))
 	path := "/v1/switch/snapshot"
 	payload := map[string]string{"account": account, "installation_sha256": hex.EncodeToString(digest[:])}
 	if link != "" {
 		path = "/v1/switch/home"
+		if rich {
+			payload["preview"] = "1"
+		}
 		payload["link_sha256"] = link
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
-		return ""
+		return "", nil
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://community"+path, bytes.NewReader(body))
 	if err != nil {
-		return ""
+		return "", nil
 	}
 	req.Header.Set("Content-Type", "application/json")
 	res, err := a.client.Do(req)
 	if err != nil {
-		return ""
+		return "", nil
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return ""
+		return "", nil
 	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, 52))
-	if err != nil || !snapshotFormat.Match(data) {
-		return ""
+	data, err := io.ReadAll(io.LimitReader(res.Body, 2049))
+	if err != nil || len(data) > 2048 {
+		return "", nil
 	}
-	return string(data)
+	if snapshotFormat.Match(data) {
+		return string(data), nil
+	}
+	var detail struct{ Signal, Name, Text, Avatar string }
+	if link == "" || !rich || json.Unmarshal(data, &detail) != nil || !snapshotFormat.MatchString(detail.Signal) ||
+		!strings.HasSuffix(detail.Signal, ":1") || len(detail.Avatar) != 16 || detail.Name == "" || len(detail.Name) > 192 || len(detail.Text) > 384 {
+		return "", nil
+	}
+	avatar, err := strconv.ParseUint(detail.Avatar, 16, 64)
+	if err != nil {
+		return "", nil
+	}
+	return detail.Signal, &communityPreview{Name: detail.Name, Text: detail.Text, Avatar: avatar}
 }
 
 // The cached account mapping can survive an unlink and relink to the same
@@ -118,9 +134,11 @@ func (s *Service) writeChatEvents(w http.ResponseWriter, r *http.Request, accoun
 			if home {
 				binding = link
 			}
-			signal := s.CommunityAlerts.snapshot(r.Context(), account, key, binding)
+			rich := home && r.Header.Get("X-OpenPak-Chat-Preview") == "1"
+			signal, preview := s.CommunityAlerts.snapshot(r.Context(), account, key, binding, rich)
 			if signal != "" && s.alertLink(r.Context(), account, pid) == link {
 				resp.CommunityDM = signal
+				resp.CommunityPreview = preview
 			}
 		}
 	}
