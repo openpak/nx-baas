@@ -100,7 +100,7 @@ func TestNsoRewardsEndToEnd(t *testing.T) {
 	}
 
 	// 2. Scope isolation: rewards token cannot access chat, chat token cannot access rewards
-	chatTok, _ := e.svc.mintChatDeviceToken("acc-me", 7)
+	chatTok, _ := e.svc.mintChatDeviceToken(t.Context(), "acc-me", 7)
 	if w2 := e.req(http.MethodGet, "/_openpak/rewards/me", chatTok, "", nil, nil); w2.Code != http.StatusUnauthorized {
 		t.Fatalf("chat token should not access rewards: got %d", w2.Code)
 	}

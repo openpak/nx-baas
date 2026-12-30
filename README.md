@@ -98,6 +98,15 @@ Switch presence. A presence update refreshes only the guest on creation, replace
 removal or expiry. Renewals create no duplicate event or device claim.
 Run `go test . -run TestMinecraftListingPrivate` for visibility and cleanup.
 
+### Switch Community alerts
+
+With the Community alerts socket enabled, new chat device tokens carry
+an optional digest of the current account link. An old or unbound token
+still supports ordinary chat. Only a matching live link can return a
+Community signal. See [deployment and renewal](docs/deploy.md#optional-switch-community-alert-source).
+Run `go test -race ./internal/services -run '^TestCommunityAlerts$'`
+to check unlinking, relinking and rotation during a poll.
+
 ### Community profile verification
 
 The internal Community resolver cross-checks the signed Switch ID token,

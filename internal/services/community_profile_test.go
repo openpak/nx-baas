@@ -11,6 +11,9 @@ import (
 )
 
 func (b *fakeChatBackend) CommunityLink(_ context.Context, account, subject string) string {
+	if account == "acc-me" && subject == "0123456789abcdef" && b.alertLink != nil {
+		return b.alertLink()
+	}
 	if account == "acc-alice" && subject == "000000000000002a" {
 		return "current-link"
 	}
@@ -33,7 +36,7 @@ func TestCommunityIdentity(t *testing.T) {
 	check(good, true)
 	check(good+"x", false)
 	check(e.naToken("na-alice"), false)
-	chat, _ := e.svc.mintChatDeviceToken("acc-alice", 42)
+	chat, _ := e.svc.mintChatDeviceToken(t.Context(), "acc-alice", 42)
 	check(chat, false)
 	for k, v := range map[string]any{"openpak:community": "other", "sub": "0123456789abcdef", "aud": "other", "iss": "other", "typ": "access_token", "iat": now + 30, "exp": now - 1, "nintendo": map[string]any{"ai": "0100000000001000"}} {
 		old := claims[k]

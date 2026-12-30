@@ -189,6 +189,18 @@ secret encoded as 64 lowercase hex characters. Never put it in a query or
 proxy logs. A chat device bearer must also match the current PID mapping
 and pass account checks at response time. A lobby session alone is insufficient.
 
+When enabled, device token issuance adds the optional signed claim
+`openpak:alert_link` containing the SHA-256 digest of the domain prefix
+`switch-alert-link-v1`, a zero byte and the active link ID. The account
+backend must return an active link for the exact player and an active
+account. An unavailable lookup at issue time leaves the token usable for
+ordinary chat only. Tokens issued before activation or a link change need
+renewal for alerts (restart the poller or wait for renewal). Before the
+snapshot and before returning a signal, repeat the live link check with
+a 500 ms timeout per lookup. On failure omit the field. This check is in
+addition to installation consent. It does not erase existing consent when
+a new device token is issued.
+
 The server sends a single JSON POST to `/v1/switch/snapshot` on the socket
 when returning events or completing an idle poll. The fields are `account`
 (the OpenPak account ID) and `installation_sha256` (lowercase hex SHA-256

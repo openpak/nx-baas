@@ -70,6 +70,32 @@ func (a *CommunityAlerts) snapshot(ctx context.Context, account, installation st
 	return string(data)
 }
 
+// The cached account mapping can survive an unlink and relink to the same
+// player. Bind only the optional alert capability to the active link epoch.
+func (s *Service) alertLink(ctx context.Context, account string, pid uint64) string {
+	if s.CommunityAlerts == nil || s.Store == nil || pid == 0 || account == "" {
+		return ""
+	}
+	links, ok := s.Acct.(interface {
+		CommunityLink(context.Context, string, string) string
+	})
+	if !ok {
+		return ""
+	}
+	player := s.Store.UserByPID(pid)
+	if player == nil || player.ID == "" || player.PID != pid {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	link := links.CommunityLink(ctx, account, player.ID)
+	if link == "" || ctx.Err() != nil {
+		return ""
+	}
+	digest := sha256.Sum256([]byte("switch-alert-link-v1\x00" + link))
+	return hex.EncodeToString(digest[:])
+}
+
 // Recheck the device identity at the end of the long poll. A lobby cookie
 // or a normal account token can read chat but cannot request this field.
 func (s *Service) writeChatEvents(w http.ResponseWriter, r *http.Request, account string, resp chatEventsResponseDTO) {
@@ -78,9 +104,13 @@ func (s *Service) writeChatEvents(w http.ResponseWriter, r *http.Request, accoun
 	auth := r.Header.Values("Authorization")
 	if s.CommunityAlerts != nil && len(keys) == 1 && installationFormat.MatchString(keys[0]) &&
 		len(auth) == 1 && strings.HasPrefix(auth[0], "Bearer ") && s.Locks != nil && s.Locks.Src() != nil {
-		sub, pid, valid := s.parseChatDeviceToken(strings.TrimPrefix(auth[0], "Bearer "))
-		if valid && pid != 0 && sub == account && s.Locks.Src().AccountFor(pid) == account && s.Locks.AccountLock(account) == "" {
-			resp.CommunityDM = s.CommunityAlerts.snapshot(r.Context(), account, keys[0])
+		sub, pid, link, valid := s.parseChatDeviceToken(strings.TrimPrefix(auth[0], "Bearer "))
+		if valid && link != "" && sub == account && s.Locks.Src().AccountFor(pid) == account &&
+			s.Locks.AccountLock(account) == "" && s.alertLink(r.Context(), account, pid) == link {
+			signal := s.CommunityAlerts.snapshot(r.Context(), account, keys[0])
+			if signal != "" && s.alertLink(r.Context(), account, pid) == link {
+				resp.CommunityDM = signal
+			}
 		}
 	}
 	httpx.WriteJSON(w, http.StatusOK, resp)

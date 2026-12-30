@@ -135,6 +135,7 @@ func (f *fakeChatClient) SendMessage(_ context.Context, from, to, body, dedupKey
 }
 
 type fakeChatBackend struct {
+	alertLink func() string
 	identity.Backend
 	byPID   map[uint64]string
 	proj    map[string]identity.Projection

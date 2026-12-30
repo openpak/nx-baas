@@ -56,8 +56,17 @@ func TestCommunityAlerts(t *testing.T) {
 	go server.Serve(ln)
 	defer server.Close()
 	e := newChatTestEnv(t)
-	tok, _ := e.svc.mintChatDeviceToken("acc-me", 7)
-	wrong, _ := e.svc.mintChatDeviceToken("acc-me", 42)
+	mint := func() string {
+		t.Helper()
+		w := e.req("POST", "/_openpak/chat/device-token", e.naToken("na-me"), "", nil, nil)
+		var device chatDeviceTokenDTO
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &device) != nil || device.Token == "" {
+			t.Fatal("failed to obtain chat device token")
+		}
+		return device.Token
+	}
+	tok := mint()
+	wrong, _ := e.svc.mintChatDeviceToken(t.Context(), "acc-me", 42)
 	poll := func(auth, key, timeout, want string) {
 		t.Helper()
 		w := e.req("GET", "/_openpak/chat/events?timeout="+timeout, auth, "", nil, map[string]string{installationHeader: key})
@@ -72,6 +81,17 @@ func TestCommunityAlerts(t *testing.T) {
 	}
 	poll(tok, installation, "0", "")
 	e.svc.CommunityAlerts = NewCommunityAlerts(socket)
+	link := "first"
+	e.acct.alertLink = func() string { return link }
+	poll(tok, installation, "0", "") // issued before alert support
+	tok = mint()
+	link = ""
+	poll(tok, installation, "0", "") // unlink, stale cached account mapping
+	unbound := mint()
+	link = "second"
+	poll(tok, installation, "0", "") // relink to the same player and account
+	poll(unbound, installation, "0", "")
+	tok = mint()
 	poll(tok, "", "0", "")
 	poll(tok, installation+"0", "0", "")
 	poll(e.naToken("na-me"), installation, "0", "")
@@ -91,6 +111,20 @@ func TestCommunityAlerts(t *testing.T) {
 	if calls.Load() != 9 {
 		t.Fatal("unexpected retry or redirect")
 	}
+	reply.Store(signal)
+	// The mapping changes while the permission provider is answering.
+	e.acct.alertLink = func() string {
+		if calls.Load() > 9 {
+			return "third"
+		}
+		return "second"
+	}
+	poll(tok, installation, "0", "")
+	if calls.Load() != 10 {
+		t.Fatal("missing in-flight check")
+	}
+	tok = mint()
+	poll(tok, installation, "0", signal)
 	server.Close()
 	poll(tok, installation, "0", "")
 }

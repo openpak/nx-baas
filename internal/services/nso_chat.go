@@ -183,7 +183,7 @@ func (s *Service) nsoChat(w http.ResponseWriter, r *http.Request, body []byte) {
 	}
 }
 
-func (s *Service) mintChatDeviceToken(account string, pid uint64) (string, time.Time) {
+func (s *Service) mintChatDeviceToken(ctx context.Context, account string, pid uint64) (string, time.Time) {
 	if s.Key == nil || account == "" {
 		return "", time.Time{}
 	}
@@ -199,6 +199,9 @@ func (s *Service) mintChatDeviceToken(account string, pid uint64) (string, time.
 	}
 	if pid != 0 {
 		claims["pid"] = strconv.FormatUint(pid, 10)
+		if link := s.alertLink(ctx, account, pid); link != "" {
+			claims["openpak:alert_link"] = link
+		}
 	}
 	tok := token.SignJWT(
 		map[string]any{"alg": "RS256", "typ": "JWT", "kid": s.AccKid},
@@ -208,31 +211,31 @@ func (s *Service) mintChatDeviceToken(account string, pid uint64) (string, time.
 	return tok, exp
 }
 
-func (s *Service) parseChatDeviceToken(raw string) (account string, pid uint64, ok bool) {
+func (s *Service) parseChatDeviceToken(raw string) (account string, pid uint64, link string, ok bool) {
 	if s.Key == nil || raw == "" {
-		return "", 0, false
+		return "", 0, "", false
 	}
 	claims, err := token.ParseJWT(raw, &s.Key.PublicKey)
 	if err != nil {
-		return "", 0, false
+		return "", 0, "", false
 	}
 	if httpx.Str(claims, "iss") != chatTokenIssuer ||
 		httpx.Str(claims, "typ") != chatTokenType ||
 		httpx.Str(claims, "scope") != chatTokenScope {
-		return "", 0, false
+		return "", 0, "", false
 	}
 	exp, hasExp := claims["exp"].(float64)
 	if !hasExp || int64(exp) <= time.Now().Unix() {
-		return "", 0, false
+		return "", 0, "", false
 	}
 	sub := httpx.Str(claims, "sub")
 	if sub == "" {
-		return "", 0, false
+		return "", 0, "", false
 	}
 	if pStr := httpx.Str(claims, "pid"); pStr != "" {
 		pid, _ = strconv.ParseUint(pStr, 10, 64)
 	}
-	return sub, pid, true
+	return sub, pid, httpx.Str(claims, "openpak:alert_link"), true
 }
 
 func (s *Service) chatIdentity(r *http.Request) (account string, pid uint64, reason string) {
@@ -243,7 +246,7 @@ func (s *Service) chatIdentity(r *http.Request) (account string, pid uint64, rea
 	auth := strings.TrimSpace(r.Header.Get("Authorization"))
 	if raw, ok := strings.CutPrefix(auth, "Bearer "); ok {
 		raw = strings.TrimSpace(raw)
-		if sub, tpid, valid := s.parseChatDeviceToken(raw); valid {
+		if sub, tpid, _, valid := s.parseChatDeviceToken(raw); valid {
 			if s.Locks != nil && s.Locks.AccountLock(sub) != "" {
 				return "", 0, "locked"
 			}
@@ -282,7 +285,7 @@ func (s *Service) chatMintDeviceToken(w http.ResponseWriter, r *http.Request) {
 		writeChatAuthErr(w, reason)
 		return
 	}
-	tok, exp := s.mintChatDeviceToken(account, pid)
+	tok, exp := s.mintChatDeviceToken(r.Context(), account, pid)
 	if tok == "" {
 		httpx.APIErr(w, http.StatusServiceUnavailable, "chat unavailable")
 		return
