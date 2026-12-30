@@ -201,7 +201,18 @@ a 500 ms timeout per lookup. On failure omit the field. This check is in
 addition to installation consent. It does not erase existing consent when
 a new device token is issued.
 
-The server sends a single JSON POST to `/v1/switch/snapshot` on the socket
+For HOME registration, updated msgd prefixes the installation header
+with `home-`. Hash only the 64 lowercase hex characters following the prefix.
+Send the same private fields and the verified link digest as `link_sha256`
+to `/v1/switch/home`. Never accept a client-supplied link digest. The provider
+advertises this installation to the same linked player for 90 seconds.
+The HOME proxy allows authenticated POST JSON to
+`/api/v1/users/@me/openpak/home-alerts` without query strings. The provider
+requires fresh profile proof and explicit confirmation for enablement.
+Older providers return no signal. Neither the browser nor the private
+socket receives the raw installation key.
+
+For standalone Chat the server sends a single JSON POST to `/v1/switch/snapshot` on the socket
 when returning events or completing an idle poll. The fields are `account`
 (the OpenPak account ID) and `installation_sha256` (lowercase hex SHA-256
 of the ASCII header value). The provider must verify the exact installation

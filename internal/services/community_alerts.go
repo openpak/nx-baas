@@ -44,13 +44,19 @@ func NewCommunityAlerts(socket string) *CommunityAlerts {
 	}}
 }
 
-func (a *CommunityAlerts) snapshot(ctx context.Context, account, installation string) string {
+func (a *CommunityAlerts) snapshot(ctx context.Context, account, installation, link string) string {
 	digest := sha256.Sum256([]byte(installation))
-	body, err := json.Marshal(map[string]string{"account": account, "installation_sha256": hex.EncodeToString(digest[:])})
+	path := "/v1/switch/snapshot"
+	payload := map[string]string{"account": account, "installation_sha256": hex.EncodeToString(digest[:])}
+	if link != "" {
+		path = "/v1/switch/home"
+		payload["link_sha256"] = link
+	}
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return ""
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://community/v1/switch/snapshot", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://community"+path, bytes.NewReader(body))
 	if err != nil {
 		return ""
 	}
@@ -102,12 +108,17 @@ func (s *Service) writeChatEvents(w http.ResponseWriter, r *http.Request, accoun
 	w.Header().Set("Cache-Control", "private, no-store")
 	keys := r.Header.Values(installationHeader)
 	auth := r.Header.Values("Authorization")
-	if s.CommunityAlerts != nil && len(keys) == 1 && installationFormat.MatchString(keys[0]) &&
+	if s.CommunityAlerts != nil && len(keys) == 1 && installationFormat.MatchString(strings.TrimPrefix(keys[0], "home-")) &&
 		len(auth) == 1 && strings.HasPrefix(auth[0], "Bearer ") && s.Locks != nil && s.Locks.Src() != nil {
 		sub, pid, link, valid := s.parseChatDeviceToken(strings.TrimPrefix(auth[0], "Bearer "))
 		if valid && link != "" && sub == account && s.Locks.Src().AccountFor(pid) == account &&
 			s.Locks.AccountLock(account) == "" && s.alertLink(r.Context(), account, pid) == link {
-			signal := s.CommunityAlerts.snapshot(r.Context(), account, keys[0])
+			key, home := strings.CutPrefix(keys[0], "home-")
+			var binding string
+			if home {
+				binding = link
+			}
+			signal := s.CommunityAlerts.snapshot(r.Context(), account, key, binding)
 			if signal != "" && s.alertLink(r.Context(), account, pid) == link {
 				resp.CommunityDM = signal
 			}

@@ -33,6 +33,15 @@ func TestCommunityAlerts(t *testing.T) {
 	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
 		var body map[string]string
+		if r.URL.RequestURI() == "/v1/switch/home" {
+			if r.Method != "POST" || json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 3 ||
+				body["link_sha256"] != fmt.Sprintf("%x", sha256.Sum256([]byte("switch-alert-link-v1\x00third"))) ||
+				body["account"] != "acc-me" || body["installation_sha256"] != fmt.Sprintf("%x", sha256.Sum256([]byte(installation))) {
+				t.Error("bad HOME signal binding")
+			}
+			fmt.Fprint(w, signal)
+			return
+		}
 		if r.Method != "POST" || r.URL.RequestURI() != "/v1/switch/snapshot" || r.Header.Get("Authorization") != "" || r.Header.Get(installationHeader) != "" ||
 			json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 2 || body["account"] != "acc-me" || body["installation_sha256"] != fmt.Sprintf("%x", sha256.Sum256([]byte(installation))) {
 			t.Error("unexpected snapshot request")
@@ -125,6 +134,12 @@ func TestCommunityAlerts(t *testing.T) {
 	}
 	tok = mint()
 	poll(tok, installation, "0", signal)
+	poll(unbound, "home-"+installation, "0", "")
+	poll(tok, "home-home-"+installation, "0", "")
+	poll(tok, "home-"+installation, "0", signal)
+	if calls.Load() != 12 {
+		t.Fatal("unexpected HOME requests")
+	}
 	server.Close()
 	poll(tok, installation, "0", "")
 }
