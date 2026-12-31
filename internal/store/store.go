@@ -321,6 +321,72 @@ func (s *Store) User(id string) *User {
 	return s.Users[id]
 }
 
+// EnsureLinkedUser returns the canonical BAAS user for a linked OpenPak account,
+// creating it when the account has never federated from a physical Switch or Harbor.
+// Used by recomp/native-port token and presence endpoints so PIDForIDToken and
+// NoteClientPresence always find a linked user.
+func (s *Store) EnsureLinkedUser(baasUserID, naID, bsDid, nickname, country string, pid uint64) *User {
+	if baasUserID == "" || pid == 0 {
+		return nil
+	}
+	s.Mu.Lock()
+	defer s.Mu.Unlock()
+	u := s.Users[baasUserID]
+	changed := false
+	if u == nil {
+		now := time.Now().Unix()
+		u = &User{
+			ID:        baasUserID,
+			PID:       pid,
+			NaID:      naID,
+			BsDid:     bsDid,
+			Nickname:  nickname,
+			Country:   country,
+			CreatedAt: now,
+			UpdatedAt: now,
+		}
+		if s.Users == nil {
+			s.Users = map[string]*User{}
+		}
+		s.Users[baasUserID] = u
+		changed = true
+	} else {
+		if u.PID == 0 {
+			u.PID = pid
+			changed = true
+		}
+		if u.NaID == "" && naID != "" {
+			u.NaID = naID
+			changed = true
+		}
+		if u.BsDid == "" && bsDid != "" {
+			u.BsDid = bsDid
+			changed = true
+		}
+		if u.Nickname == "" && nickname != "" {
+			u.Nickname = nickname
+			changed = true
+		}
+		if u.Country == "" && country != "" {
+			u.Country = country
+			changed = true
+		}
+	}
+	if naID != "" {
+		if s.NaToPID == nil {
+			s.NaToPID = map[string]uint64{}
+		}
+		if s.NaToPID[naID] != pid {
+			s.NaToPID[naID] = pid
+			changed = true
+		}
+	}
+	if changed {
+		s.save()
+	}
+	return u
+}
+
 // BlocksFor returns a snapshot copy of the BAAS user IDs blocked by id.
 func (s *Store) BlocksFor(id string) []string {
 	if s == nil || id == "" {

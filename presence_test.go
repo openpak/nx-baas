@@ -91,6 +91,10 @@ func (x *fakeSessions) GetPresence(ctx context.Context, r *accountv1.GetPresence
 	return out, nil
 }
 
+func (x *fakeSessions) MarkOnline(context.Context, *accountv1.MarkOnlineRequest, ...grpc.CallOption) (*accountv1.MarkOnlineResponse, error) {
+	return &accountv1.MarkOnlineResponse{}, nil
+}
+
 func (x *fakeSessions) Heartbeat(ctx context.Context, r *accountv1.HeartbeatRequest, _ ...grpc.CallOption,
 ) (*accountv1.HeartbeatResponse, error) {
 	x.mu.Lock()

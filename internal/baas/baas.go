@@ -68,11 +68,24 @@ func (s *Service) communityApplication(raw string) bool {
 }
 
 func (s *Service) IDToken(u *store.User, id *identity.Identity, username string, app map[string]any) string {
-	return s.idToken(u, id, username, app, false)
+	return s.idToken(u, id, username, app, false, 10800)
 }
 
-func (s *Service) idToken(u *store.User, id *identity.Identity, username string, app map[string]any, community bool) string {
+// RecompIDToken mints a short-lived (1 hour) BAAS id_token for a registered
+// native-port / recomp client authenticated through OpenPak OAuth.
+func (s *Service) RecompIDToken(u *store.User, id *identity.Identity, username, titleID string) string {
+	var app map[string]any
+	if titleID != "" {
+		app = map[string]any{"nintendo": map[string]any{"ai": strings.ToLower(titleID)}}
+	}
+	return s.idToken(u, id, username, app, false, 3600)
+}
+
+func (s *Service) idToken(u *store.User, id *identity.Identity, username string, app map[string]any, community bool, ttlSeconds int64) string {
 	now := time.Now().Unix()
+	if ttlSeconds <= 0 {
+		ttlSeconds = 10800
+	}
 	// VPS parity: the id_token carries an APPLICATION block (ai/at/av/edi/tbh/tbn), taken from
 	// the appAuthNToken when the console sends one, else the VPS defaults.
 	ai, av := "0100f8f0000a2000", "0033"
@@ -85,7 +98,7 @@ func (s *Service) idToken(u *store.User, id *identity.Identity, username string,
 		}
 	}
 	claims := map[string]any{
-		"aud": core.BaasAudience, "bs:did": u.ID, "exp": now + 10800, "iat": now, "iss": core.BaasIssuer, "jti": token.UUID4(),
+		"aud": core.BaasAudience, "bs:did": u.ID, "exp": now + ttlSeconds, "iat": now, "iss": core.BaasIssuer, "jti": token.UUID4(),
 		"nintendo": map[string]any{"ai": ai, "at": now, "av": av, "edi": token.RandB64(60), "tbh": token.RandB64(32), "tbn": token.RandB64(16)},
 		"sub":      u.ID, "typ": "id_token",
 	}
@@ -382,7 +395,7 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request, body []byte) {
 		}
 		s.reportOnline(r.Context(), u, client, clientOS)
 		res := map[string]any{
-			"expiresIn": 10800, "user": s.Friends.UserObj(u, id, ""), "idToken": s.idToken(u, id, username, app, p == "/1.0.0/login" && httpx.Str(app, "sub") == "0100000000001048" && s.communityApplication(form.Get("appAuthNToken"))),
+			"expiresIn": 10800, "user": s.Friends.UserObj(u, id, ""), "idToken": s.idToken(u, id, username, app, p == "/1.0.0/login" && httpx.Str(app, "sub") == "0100000000001048" && s.communityApplication(form.Get("appAuthNToken")), 10800),
 			"accessToken": s.AccessToken(u.ID, 2, func() string {
 				if id != nil {
 					return id.BsDid

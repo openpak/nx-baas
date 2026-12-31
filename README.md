@@ -21,7 +21,7 @@ OpenPak's Switch BAAS Server.
 | `app.splatoon2.nintendo.net`, `app-dd1.splatoon2.nintendo.net` | Splatoon 2 in-game League Battle Rankings webview (`/in_app/league_match_ranking/`), fed from `switch-nex`'s `/api/v1/league.json` |
 | `receive.hac.<env>.er.srv.nintendo.net` | Console error reports, forwarded to the website |
 | `news-lp1.pokemon-home.com` | Local Scarlet and Violet news page for GET and HEAD. Shows an empty bulletin in English and Brazilian Portuguese. Other Pokémon HOME hosts are unaffected. |
-| Game API, `:20070` by default (`NX_API_ADDR`) | Internal HTTP for Photon, the emulator and rig tooling; consoles never reach it |
+| Game API, `:20070` by default (`NX_API_ADDR`) | Internal HTTP for Photon, the emulator, registered recomp clients (`/internal/switch/recomp/id-token`, `/internal/switch/recomp/presence`, `/internal/switch/tls-pins`), and rig tooling; consoles never reach it |
 
 Linked game logins (`POST /1.0.0/login` with `appAuthNToken`) return
 `summary.nintendo.hasMembership: true` so the Switch can read the online

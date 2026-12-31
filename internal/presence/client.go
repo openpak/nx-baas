@@ -33,6 +33,16 @@ func RequestClientOS(r *http.Request) string {
 	return ParseClientOS(r.Header.Get(clientHeader))
 }
 
+// ParseOS normalizes a bare OS token ("windows", "macos", "linux", "android",
+// "ios") to lower case, returning "" for any unrecognised value.
+func ParseOS(v string) string {
+	switch os := strings.ToLower(strings.TrimSpace(v)); os {
+	case "windows", "macos", "linux", "android", "ios":
+		return os
+	}
+	return ""
+}
+
 // parseClientOS returns the OS in the header's trailing "(<os>)", lower case,
 // when it is one the core knows; "" otherwise (a real console, an older
 // emulator, or anything unrecognised).
@@ -45,11 +55,14 @@ func ParseClientOS(v string) string {
 	if !ok {
 		return ""
 	}
-	switch os = strings.ToLower(strings.TrimSpace(os)); os {
-	case "windows", "macos", "linux", "android", "ios":
-		return os
-	}
-	return ""
+	return ParseOS(os)
+}
+
+// IsRecompClient reports whether a parsed client token names a static
+// recompilation / native port ("recomp" or "recomp-<slug>").
+func IsRecompClient(client string) bool {
+	c := ParseClient(client)
+	return c == "recomp" || (strings.HasPrefix(c, "recomp-") && len(c) > len("recomp-"))
 }
 
 func ParseClient(v string) string {
@@ -77,17 +90,52 @@ var platformLabels = map[string]string{
 // emulatorLabels is what an emulator calls itself, by the client it reports.
 var emulatorLabels = map[string]string{
 	"harbor": "Harbor", "lemonx": "LemoNX", "ryujinx": "Ryujinx", "eden": "Eden", "citron": "Citron",
+	"quay": "Quay", "marina": "Marina", "berth": "Berth",
 	"pier": "Pier", "wharf": "Wharf", "cemu": "Cemu", "azahar": "Azahar", "dolphin": "Dolphin",
 	"melonds": "melonDS", "xemu": "xemu", "xenia": "Xenia", "pcsx2": "PCSX2", "rpcs3": "RPCS3",
 	"ppsspp": "PPSSPP", "vita3k": "Vita3K",
 }
 
-// clientLabel names what somebody is on: the emulator when the client is one, the console's
-// platform when it is real hardware (no client, or the console's own), so "PS3" is a PS3 and
-// "Pier" is somebody on the emulator. The same table lives in nx-baas, the website, nn-friends
-// and np-account.
+// recompLabels maps registered static recompilation / native-port client slugs
+// ("recomp-<slug>") to their player-facing project names.
+var recompLabels = map[string]string{
+	"recomp":            "Recomp",
+	"recomp-horizons":   "Project Horizons",
+	"recomp-nxnative":   "nxnative",
+	"recomp-droidplay":  "DroidPlay",
+	"recomp-mhgu":       "MHGU Recomp",
+	"recomp-opensmash":  "OpenSmash",
+	"recomp-mk8dx":      "Racing 8 DX",
+	"recomp-superstars": "Superstars Recomp",
+	"recomp-smo":        "SMO Recomp",
+	"recomp-sp2":        "Splatoon 2 Recomp",
+	"recomp-wonder":     "Super Mario Wonder Recomp",
+	"recomp-swsh":       "SwSh Recomp",
+}
+
+// ClientLabel names what somebody is on: the emulator or recomp project when
+// the client is one, the console's platform when it is real hardware (no
+// client, or the console's own), so "PS3" is a PS3, "Pier" is somebody on the
+// emulator, and "Project Horizons" is somebody on the ACNH recomp. The same
+// table lives in nx-baas, the website, nn-friends and np-account.
 func ClientLabel(namespace, client string) string {
 	c := strings.ToLower(strings.TrimSpace(client))
+	if r, ok := recompLabels[c]; ok {
+		return r
+	}
+	if strings.HasPrefix(c, "recomp-") && len(c) > len("recomp-") {
+		slug := strings.TrimPrefix(c, "recomp-")
+		parts := strings.FieldsFunc(slug, func(r rune) bool { return r == '-' || r == '_' })
+		for i, p := range parts {
+			if p != "" {
+				parts[i] = strings.ToUpper(p[:1]) + p[1:]
+			}
+		}
+		if len(parts) > 0 {
+			return strings.Join(parts, " ")
+		}
+		return "Recomp"
+	}
 	if e, ok := emulatorLabels[c]; ok {
 		return e
 	}
