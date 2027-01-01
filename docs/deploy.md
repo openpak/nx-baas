@@ -216,7 +216,12 @@ For HOME only, X-OpenPak-Chat-Preview: 1 adds preview "1" to the socket
 request. Accept at most 2048 bytes with signal, name, text and a 16-hex
 avatar reference for a notifying response. Return community_preview
 (from_username, preview, from_nsa_id) only after revalidating the live
-link. Legacy clients receive only community_dm. Never log response bodies.
+link. When a HOME poll returns a notifying signal (`:1`), nx-baas also sends
+an async `POST /internal/penne/device-messages` (`name: "lhub_lamp"`,
+`receivers: "home"`) to `nx-penne` so `qlaunch` lights the native `L_New`
+unread dot on the first HOME button (`RdtBtnLR`); opening OpenPak Chat clears
+the dot automatically. Legacy clients receive only community_dm. Never log
+response bodies.
 
 For standalone Chat the server sends a single JSON POST to `/v1/switch/snapshot` on the socket
 when returning events or completing an idle poll. The fields are `account`

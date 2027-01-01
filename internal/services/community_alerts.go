@@ -3,9 +3,11 @@ package services
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -19,6 +21,67 @@ import (
 )
 
 const installationHeader = httpx.CommunityInstallationHeader
+
+const (
+	homeLampReceiver = "home"
+	homeLampName     = "lhub_lamp"
+)
+
+// Official Nintendo Switch Account/eShop ISO-3166-1 alpha-2 country codes (53,
+// well below qlaunch's 196-code parser cap). qlaunch matches against any linked
+// console profile's local cached country code before lighting RdtBtnLR's L_New dot.
+var homeChatLampCountries = []string{
+	"AE", "AR", "AT", "AU", "BE", "BG", "BR", "CA", "CH", "CL",
+	"CO", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GB",
+	"GR", "HK", "HR", "HU", "IE", "IL", "IT", "JP", "KR", "LT",
+	"LU", "LV", "MT", "MX", "MY", "NL", "NO", "NZ", "PE", "PH",
+	"PL", "PT", "RO", "RU", "SA", "SE", "SG", "SI", "SK", "TH",
+	"TW", "US", "ZA",
+}
+
+func homeChatLampPayload(country string) string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	uuid := fmt.Sprintf("%08x-%04x-%04x-%04x-%012x",
+		b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+
+	codes := make([]string, 0, len(homeChatLampCountries)+1)
+	seen := make(map[string]struct{}, len(homeChatLampCountries)+1)
+	if cc := strings.ToUpper(strings.TrimSpace(country)); len(cc) == 2 &&
+		cc[0] >= 'A' && cc[0] <= 'Z' && cc[1] >= 'A' && cc[1] <= 'Z' {
+		codes = append(codes, cc)
+		seen[cc] = struct{}{}
+	}
+	for _, cc := range homeChatLampCountries {
+		if _, ok := seen[cc]; !ok {
+			codes = append(codes, cc)
+			seen[cc] = struct{}{}
+		}
+	}
+	raw, _ := json.Marshal(struct {
+		UUID                string   `json:"uuid"`
+		CountryCodes        []string `json:"country_codes"`
+		NSOMembershipStatus string   `json:"nso_membership_status"`
+	}{
+		UUID:                uuid,
+		CountryCodes:        codes,
+		NSOMembershipStatus: "all",
+	})
+	return string(raw)
+}
+
+func (s *Service) pushHomeChatLamp(pid uint64) {
+	if s.Penne == nil || s.Store == nil || pid == 0 {
+		return
+	}
+	player := s.Store.UserByPID(pid)
+	if player == nil || player.ID == "" {
+		return
+	}
+	s.Penne.DeviceMessage(player.ID, homeLampName, homeLampReceiver, homeChatLampPayload(player.Country))
+}
 
 var installationFormat = regexp.MustCompile("^[0-9a-f]{64}$")
 var snapshotFormat = regexp.MustCompile("^[0-9a-f]{32}:[0-9a-f]{16}:[01]$")
@@ -134,6 +197,9 @@ func (s *Service) communityAlert(r *http.Request, account string) (string, *comm
 			rich := home && r.Header.Get("X-OpenPak-Chat-Preview") == "1"
 			signal, preview := s.CommunityAlerts.snapshot(r.Context(), account, key, binding, rich)
 			if signal != "" && s.alertLink(r.Context(), account, pid) == link {
+				if home && strings.HasSuffix(signal, ":1") {
+					s.pushHomeChatLamp(pid)
+				}
 				return signal, preview
 			}
 		}

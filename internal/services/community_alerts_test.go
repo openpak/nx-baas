@@ -6,9 +6,13 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"nx-baas/internal/penne"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -174,4 +178,123 @@ func TestCommunityAlerts(t *testing.T) {
 
 	server.Close()
 	poll(tok, installation, "0", "")
+}
+
+func TestHomeChatLampPush(t *testing.T) {
+	dir, err := os.MkdirTemp("", "ca-lamp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	socket := filepath.Join(dir, "s")
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	installation := strings.Repeat("cd", 32)
+	notifySignal := strings.Repeat("4", 32) + ":0000000000000001:1"
+	quietSignal := strings.Repeat("4", 32) + ":0000000000000001:0"
+	var reply atomic.Value
+	reply.Store(notifySignal)
+
+	alertSrv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, reply.Load().(string))
+	})}
+	go alertSrv.Serve(ln)
+	defer alertSrv.Close()
+
+	type penneReq struct {
+		DauthUser string `json:"dauth_user"`
+		Name      string `json:"name"`
+		Receivers string `json:"receivers"`
+		Body      string `json:"body"`
+	}
+	var mu sync.Mutex
+	var got []penneReq
+	gotCh := make(chan penneReq, 8)
+	penneSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/internal/penne/device-messages" || r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		var req penneReq
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		mu.Lock()
+		got = append(got, req)
+		mu.Unlock()
+		gotCh <- req
+		w.WriteHeader(http.StatusOK)
+		fmt.Fprint(w, `{"penne_id":"p1","connections":1}`)
+	}))
+	defer penneSrv.Close()
+
+	e := newChatTestEnv(t)
+	e.svc.CommunityAlerts = NewCommunityAlerts(socket)
+	e.svc.Penne = penne.NewRemote(penneSrv.URL)
+	e.acct.alertLink = func() string { return "lamp-link" }
+	if u := e.svc.Store.UserByPID(7); u != nil {
+		u.Country = "IE"
+	}
+
+	w := e.req("POST", "/_openpak/chat/device-token", e.naToken("na-me"), "", nil, nil)
+	var device chatDeviceTokenDTO
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &device) != nil || device.Token == "" {
+		t.Fatal("failed to obtain chat device token")
+	}
+	tok := device.Token
+
+	// 1. Standalone (non-HOME) alert must NOT trigger HOME lamp.
+	w = e.req("GET", "/_openpak/chat/events?timeout=0", tok, "", nil, map[string]string{installationHeader: installation})
+	if w.Code != 200 {
+		t.Fatalf("standalone poll failed: %d", w.Code)
+	}
+
+	// 2. HOME quiet (:0) alert must NOT trigger HOME lamp.
+	reply.Store(quietSignal)
+	w = e.req("GET", "/_openpak/chat/events?timeout=0", tok, "", nil, map[string]string{installationHeader: "home-" + installation})
+	if w.Code != 200 {
+		t.Fatalf("quiet HOME poll failed: %d", w.Code)
+	}
+	time.Sleep(50 * time.Millisecond)
+	mu.Lock()
+	if len(got) != 0 {
+		t.Fatalf("expected 0 lamp pushes for standalone/quiet polls, got %d", len(got))
+	}
+	mu.Unlock()
+
+	// 3. HOME notifying (:1) alerts MUST trigger distinct UUID lhub_lamp pushes to "home".
+	reply.Store(notifySignal)
+	var uuids []string
+	for i := 0; i < 2; i++ {
+		w = e.req("GET", "/_openpak/chat/events?timeout=0", tok, "", nil, map[string]string{installationHeader: "home-" + installation})
+		if w.Code != 200 {
+			t.Fatalf("HOME notify poll %d failed: %d", i, w.Code)
+		}
+		select {
+		case req := <-gotCh:
+			if req.DauthUser != "0123456789abcdef" || req.Name != "lhub_lamp" || req.Receivers != "home" {
+				t.Fatalf("unexpected penne device-message: %+v", req)
+			}
+			var body struct {
+				UUID                string   `json:"uuid"`
+				CountryCodes        []string `json:"country_codes"`
+				NSOMembershipStatus string   `json:"nso_membership_status"`
+			}
+			if err := json.Unmarshal([]byte(req.Body), &body); err != nil {
+				t.Fatalf("bad lamp JSON: %v", err)
+			}
+			if len(body.UUID) != 36 || body.NSOMembershipStatus != "all" || !slices.Contains(body.CountryCodes, "IE") || len(body.CountryCodes) > 196 {
+				t.Fatalf("invalid lamp payload: %+v", body)
+			}
+			uuids = append(uuids, body.UUID)
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out waiting for lamp push %d", i)
+		}
+	}
+	if uuids[0] == uuids[1] {
+		t.Fatalf("expected distinct UUIDs across lamp pushes, got duplicate %q", uuids[0])
+	}
 }

@@ -221,6 +221,18 @@ func (p *Remote) TopicMessage(topic, name, receivers, body string) (subscribers,
 	return 0, 0
 }
 
+// DeviceMessage writes one kind-1 message to every live frontline connection
+// bound to a BAAS user id (e.g. qlaunch's "home" Lhub unread dot).
+func (p *Remote) DeviceMessage(dauthUser, name, receivers, body string) {
+	if p != nil && dauthUser != "" && name != "" && receivers != "" {
+		p.Later("device message "+name, func() error {
+			return p.Call("POST", "/internal/penne/device-messages", map[string]any{
+				"dauth_user": dauthUser, "name": name, "receivers": receivers, "body": body,
+			}, nil)
+		})
+	}
+}
+
 // BindToken tells the push side which user a console profile's notification token
 // belongs to (olsc's upload). The caller has checked the user exists.
 func (p *Remote) BindToken(token, userID string) {
