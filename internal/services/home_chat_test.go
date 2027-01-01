@@ -7,11 +7,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"nx-baas/internal/core"
+	"nx-baas/internal/identity"
 	"nx-baas/internal/nxaccount"
 	"nx-baas/internal/token"
 )
@@ -226,4 +228,36 @@ func TestHomePlayer(t *testing.T) {
 	}
 	t.Setenv("NX_HOME_CHAT", "0")
 	check(false)
+}
+
+type homeLoginBackend struct{ *fakeChatBackend }
+
+func (b homeLoginBackend) Identity(pid uint64) (*identity.Identity, error) {
+	return &identity.Identity{PID: pid, NaID: "na-alice", Nickname: "Alice"}, nil
+}
+
+func TestHomeSilentGrantResolvesPlayer(t *testing.T) {
+	t.Setenv("NX_HOME_CHAT", "1")
+	e := newChatTestEnv(t)
+	e.svc.Acct = homeLoginBackend{e.acct}
+	na := nxaccount.New(e.svc.Core, e.svc.Locks)
+	access := na.NAAccessToken(nxaccount.Code{PID: 42, NaID: "na-alice", ClientID: nxaccount.LhubClient})
+	form := url.Values{"prompt": {"none"}, "response_type": {"code id_token"},
+		"client_id": {nxaccount.LhubClient}, "redirect_uri": {"nintendo://lhub.nx.sys"}}
+	r := httptest.NewRequest("POST", "https://accounts.nintendo.com/connect/1.0.0/authorize", nil)
+	r.Header.Set("Authorization", "Bearer "+access)
+	w := httptest.NewRecorder()
+	na.Handle(w, r, []byte(form.Encode()))
+	loc, err := w.Result().Location()
+	if err != nil || w.Code != http.StatusFound {
+		t.Fatalf("silent sign-in status %d", w.Code)
+	}
+	fields, err := url.ParseQuery(loc.Fragment)
+	if err != nil || fields.Get("id_token") == "" {
+		t.Fatal("missing HOME ID token")
+	}
+	profile, ok := e.svc.communityIdentity(t.Context(), fields.Get("id_token"))
+	if !ok || profile.account != "acc-alice" {
+		t.Fatal("issued HOME token did not resolve the selected player")
+	}
 }

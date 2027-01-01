@@ -13,6 +13,10 @@ of truth; this file is the readable summary.
 
 ## Unreleased
 
+- Use the two-argument Lhub sign-in bridge on the fallback membership page.
+  Reuse the scoped lobby cookie for membership without renewing it on cookie-only requests.
+  Replace the cookie when players switch and clear it after a rejected sign-in.
+
 - Switch account linking (`internal/nxaccount/na.go`, `internal/nxaccount/link.go`, `openpak/prds#884`):
   - Keep the 6-digit linking code hidden on initial load (preserving the screen-photo threat model) and add an on-console **Show code** button beside `link.openpak.org/link` so players who open `/link` manually instead of scanning the QR can reveal the code from the console rather than hitting a deadlock.
   - Clarify the console steps, strip `https://` in the displayed link address, auto-open the fallback email/password form when `NX_LINK_BASE_URL` is unset, escape the account name via DOM `textContent`, and add a cache-buster to `/connect/1.0.0/qr/state` polling.

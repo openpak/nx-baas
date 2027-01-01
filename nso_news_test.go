@@ -18,6 +18,7 @@ import (
 // paywall launch included, gets the landing page with a way out.
 func TestLhubPageServesAnyPath(t *testing.T) {
 	s := linkedServer(t)
+	s.locks().Source = &fakeBans{}
 	for _, path := range []string{"/", "/lhub?src_app_id=0100000000001000", "/launch?from=paywall&type=lex&app_id=0100000000010000&location=x"} {
 		rec := hostReq(s, "lp1.nso.nintendo.net", "GET", path, "", "")
 		body := rec.Body.String()

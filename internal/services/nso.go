@@ -189,28 +189,44 @@ func (s *Service) lobbyVoice(w http.ResponseWriter, r *http.Request) {
 	io.Copy(w, io.LimitReader(resp.Body, 64<<10))
 }
 
+func hasLobbyCredential(r *http.Request) bool {
+	return r.Header.Get("Authorization") != "" || r.Header.Get("Nintendo-Nsa-Id-Token") != ""
+}
+
 func (s *Service) tryMintLobbyCookie(w http.ResponseWriter, r *http.Request) bool {
-	if s.Key == nil || (r.Header.Get("Authorization") == "" && r.Header.Get("Nintendo-Nsa-Id-Token") == "") {
+	if !hasLobbyCredential(r) && r.Header.Get("Nintendo-Account-Id") == "" {
 		return false
 	}
 	account, pid, _ := s.lobbyIdentity(r)
-	if account == "" || pid == 0 {
-		return false
-	}
-	tok := s.mintLobbyCookie(pid)
-	if tok == "" {
-		return false
-	}
-	http.SetCookie(w, &http.Cookie{
+	return s.updateLobbyCookie(w, r, account, pid)
+}
+
+// Clear the previous player's cookie on rejection so a later request without
+// a credential cannot silently restore that player's membership.
+func (s *Service) updateLobbyCookie(w http.ResponseWriter, r *http.Request, account string, pid uint64) bool {
+	cookie := &http.Cookie{
 		Name:     lobbyCookieName,
-		Value:    tok,
 		Path:     "/_openpak/",
-		MaxAge:   int(lobbyCookieTTL.Seconds()),
 		HttpOnly: true,
 		Secure:   r.TLS != nil || strings.EqualFold(r.URL.Scheme, "https"),
 		SameSite: http.SameSiteStrictMode,
-	})
-	return true
+	}
+	if account != "" && pid != 0 {
+		if !hasLobbyCredential(r) {
+			return false
+		}
+		if tok := s.mintLobbyCookie(pid); tok != "" {
+			cookie.Value = tok
+			cookie.MaxAge = int(lobbyCookieTTL.Seconds())
+			http.SetCookie(w, cookie)
+			return true
+		}
+	}
+	if _, err := r.Cookie(lobbyCookieName); err == nil {
+		cookie.MaxAge = -1
+		http.SetCookie(w, cookie)
+	}
+	return false
 }
 
 func (s *Service) mintLobbyCookie(pid uint64) string {
@@ -241,7 +257,7 @@ func (s *Service) lobbyAccount(r *http.Request) string {
 
 func (s *Service) lobbyIdentity(r *http.Request) (account string, pid uint64, reason string) {
 	var baasUID string
-	sawCred := false
+	sawCred := hasLobbyCredential(r)
 	if s.Key != nil && s.Store != nil {
 		headerID := r.Header.Get("Nintendo-Account-Id")
 		for _, h := range []string{"Authorization", "Nintendo-Nsa-Id-Token"} {
@@ -250,7 +266,6 @@ func (s *Service) lobbyIdentity(r *http.Request) (account string, pid uint64, re
 			if raw == "" {
 				continue
 			}
-			sawCred = true
 			claims, err := token.ParseJWT(raw, &s.Key.PublicKey)
 			if err != nil {
 				continue
@@ -287,7 +302,9 @@ func (s *Service) lobbyIdentity(r *http.Request) (account string, pid uint64, re
 			}
 		}
 	}
-	if pid == 0 && s.Key != nil {
+	// An explicit credential takes precedence over a previous player's cookie,
+	// including when that credential is expired or invalid.
+	if pid == 0 && !sawCred && s.Key != nil {
 		if c, err := r.Cookie(lobbyCookieName); err == nil && c.Value != "" {
 			sawCred = true
 			if claims, err := token.ParseJWT(c.Value, &s.Key.PublicKey); err == nil {
@@ -296,6 +313,9 @@ func (s *Service) lobbyIdentity(r *http.Request) (account string, pid uint64, re
 					httpx.Str(claims, "iss") == lobbyCookieIssuer &&
 					httpx.Str(claims, "typ") == lobbyCookieType {
 					if p, err := strconv.ParseUint(httpx.Str(claims, "sub"), 10, 64); err == nil && p != 0 {
+						if requested := r.Header.Get("Nintendo-Account-Id"); requested != "" && (s.Store == nil || s.Store.PIDForNA(requested) != p) {
+							return "", 0, "header_mismatch"
+						}
 						pid = p
 						if s.Store != nil {
 							if u := s.Store.UserByPID(p); u != nil {
@@ -341,15 +361,15 @@ func (s *Service) lobbyIdentity(r *http.Request) (account string, pid uint64, re
 // same for everyone; the name is what makes the page answer "am I covered?".
 func (s *Service) nsoMembership(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"membership": "active", "plans": []string{"default", "ex"}}
-	if account, baasUser := s.shopPrincipal(r); account != "" {
-		out["signed_in"] = true
-		if s.Store != nil && baasUser != "" {
-			if u := s.Store.User(baasUser); u != nil {
+	account, pid, _ := s.lobbyIdentity(r)
+	out["signed_in"] = account != ""
+	s.updateLobbyCookie(w, r, account, pid)
+	if account != "" {
+		if s.Store != nil {
+			if u := s.Store.UserByPID(pid); u != nil {
 				out["nickname"] = u.Nickname
 			}
 		}
-	} else {
-		out["signed_in"] = false
 	}
 	httpx.WriteJSON(w, 200, out)
 }
@@ -772,7 +792,13 @@ try{
   sys.setNsaIdTokenAvailableCallback(function(a,b){take(b||a);});
  }
 }catch(e){}
-if(!nxCall('requestNaIdToken',[],take)){if(!nxCall('ensureNaIdToken',[],take)){nxCall('loadCachedNaIdToken',[],take);}}
+// The Lhub bridge takes two numeric arguments and returns a promise.
+var lhub=window.nx&&window.nx.lhub;
+if(lhub&&typeof lhub.requestNaIdToken==='function'){
+ try{Promise.resolve(lhub.requestNaIdToken(600,15000)).then(take,function(){});}catch(e){}
+}else if(!nxCall('requestNaIdToken',[],take)){
+ if(!nxCall('ensureNaIdToken',[],take)){nxCall('loadCachedNaIdToken',[],take);}
+}
 go(0);
 })();
 `

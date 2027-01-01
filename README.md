@@ -114,10 +114,20 @@ to check unlinking, relinking and rotation during a poll.
 
 The internal Community resolver cross-checks the signed Switch ID token,
 PID projection, active link ID and current account status. It never repairs
-links. The Community scope is issued only on device-account login with
-a matching PID and a signed, current application token for 0100000000001048.
-Ordinary game metadata, federation and previous tokens have no such scope.
-The private resolver requires this scope and the live account link. Community
+links. The resolver accepts the scoped device-account login for
+0100000000001048 or a silent HOME grant for the linked player. The HOME
+grant requires a current NA access token and the signed ID token must have
+a lifetime of at most 900 seconds. Ordinary game metadata and refresh grants
+do not authorize HOME Chat. Run
+`go test ./internal/services -run 'TestHomeSilentGrantResolvesPlayer|TestMembershipCookieFollowsPlayer'`
+to check issuance, profile resolution and player changes.
+
+The fallback membership page uses a separate 15-minute lobby cookie scoped
+to `/_openpak/`. Cookie-only requests do not renew it. An invalid credential
+or conflicting account header clears the previous player's cookie, including
+for subsequent requests without a credential.
+The cookie cannot authenticate the internal Community profile endpoint.
+Community
 separately checks membership, account restrictions and second factors.
 Cached tokens from before deployment may require a console restart.
 

@@ -623,9 +623,57 @@ func TestNsoLhubPageIncludesMessagesUI(t *testing.T) {
 		"Messages unavailable",
 		"msg-input",
 		"setNsaIdTokenAvailableCallback",
+		"lhub.requestNaIdToken(600,15000)",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("lhub page missing %q", want)
 		}
+	}
+}
+
+func TestMembershipCookieFollowsPlayer(t *testing.T) {
+	e := newChatTestEnv(t)
+	const path = "/_openpak/membership"
+	first := e.req("GET", path, e.naToken("na-alice"), "", nil, nil)
+	cookies := first.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != lobbyCookieName || cookies[0].Path != "/_openpak/" || !cookies[0].HttpOnly || !cookies[0].Secure || cookies[0].SameSite != http.SameSiteStrictMode || cookies[0].MaxAge != 900 {
+		t.Fatal("missing or incorrectly scoped membership cookie")
+	}
+	for _, tc := range []struct {
+		name, bearer, header, nickname string
+		renew                          bool
+	}{
+		{"cookie only", "", "", "Alice", false},
+		{"different account header", "", "na-me", "", false},
+		{"invalid token", "invalid", "", "", false},
+		{"different signed player", e.naToken("na-me"), "na-me", "Me", true},
+		{"mismatched token", e.naToken("na-me"), "na-alice", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := e.req("GET", path, tc.bearer, "", cookies[0], map[string]string{"Nintendo-Account-Id": tc.header})
+			var got struct {
+				SignedIn bool   `json:"signed_in"`
+				Nickname string `json:"nickname"`
+			}
+			if w.Code != 200 || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
+				t.Fatal("expected a non-cacheable membership response")
+			}
+			if json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Nickname != tc.nickname || got.SignedIn != (tc.nickname != "") {
+				t.Fatal("unexpected membership identity")
+			}
+			updates := w.Result().Cookies()
+			switch {
+			case tc.nickname == "":
+				if len(updates) != 1 || updates[0].Name != lobbyCookieName || updates[0].Path != cookies[0].Path || updates[0].MaxAge >= 0 || updates[0].Value != "" {
+					t.Fatal("rejected identity must clear the previous player's cookie")
+				}
+			case tc.renew:
+				if len(updates) != 1 || updates[0].MaxAge != 900 || updates[0].Value == cookies[0].Value {
+					t.Fatal("expected a new cookie for the selected player")
+				}
+			case len(updates) != 0:
+				t.Fatal("cookie-only lookup must not renew the session")
+			}
+		})
 	}
 }
