@@ -518,8 +518,13 @@ func (s *Service) QRRoutes(w http.ResponseWriter, r *http.Request, body []byte) 
 	case r.URL.Path == "/link/signout" && r.Method == "GET":
 		// A phone browser that prefetches the form's action lands here and used
 		// to be shown "404 page not found" in the middle of the flow. Signing
-		// out is not something a GET may do, so send it back to the page.
-		http.Redirect(w, r, "/link", http.StatusSeeOther)
+		// out is not something a GET may do, so send it back to the page while
+		// keeping any pairing id intact.
+		target := "/link"
+		if p := r.URL.Query().Get("p"); p != "" {
+			target += "?p=" + url.QueryEscape(p)
+		}
+		http.Redirect(w, r, target, http.StatusSeeOther)
 		return true
 
 	case r.URL.Path == "/link/signout" && r.Method == "POST":
@@ -772,21 +777,39 @@ func (s *Service) phoneLoginPage(w http.ResponseWriter, pair, errMsg string) {
 </form></div></main></body></html>`)
 }
 
+// pairHint tells a phone user why the console may not be showing a code yet when
+// they opened /link directly without scanning the QR, or scanned an expired QR.
+func (s *Service) pairHint(pair string) string {
+	if pair == "" {
+		return `<p style="margin:0 0 12px;font-size:0.92rem">Don&rsquo;t see a code on your Switch? Scan its QR code, or choose <strong>Show code</strong> on the Switch screen.</p>`
+	}
+	if s.links != nil {
+		if _, p := s.links.byPair(pair); p == nil {
+			return `<p style="margin:0 0 12px;font-size:0.92rem">That QR code has expired. Reload the page on your console and scan the new QR code, or choose <strong>Show code</strong> there.</p>`
+		}
+	}
+	return ""
+}
+
 // phoneConfirmPage: signed in already — check it is the right account before taking a code,
 // since a phone stays signed in and the console in front of you may not be yours.
 func (s *Service) phoneConfirmPage(w http.ResponseWriter, username, pair, errMsg string) {
+	signoutAction := "/link/signout"
+	if pair != "" {
+		signoutAction += "?p=" + url.QueryEscape(pair)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	fmt.Fprint(w, pageHead("Link a console")+`
 <h1>Link a console</h1>
 <div class="row ok"><span class="name">`+html.EscapeString(username)+`</span><span class="pill">Signed in</span></div>
-<div class="card">`+errBlock(errMsg)+`<form method="post" action="/link/code">
+<div class="card">`+errBlock(errMsg)+s.pairHint(pair)+`<form method="post" action="/link/code">
 `+pairField(pair)+`<label for="code">Code shown on the console</label>
 <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" spellcheck="false"
-       maxlength="6" minlength="6" pattern="[0-9]{6}" required autofocus>
+       maxlength="7" minlength="6" pattern="[0-9]{3}\s?[0-9]{3}" required autofocus>
 <button type="submit">Link this console</button>
 </form></div>
 <div class="card"><p style="margin:0 0 12px">Not your account?</p>
-<form method="post" action="/link/signout">`+pairField(pair)+`<button class="ghost" type="submit">Sign out and use another</button></form>
+<form method="post" action="`+html.EscapeString(signoutAction)+`">`+pairField(pair)+`<button class="ghost" type="submit">Sign out and use another</button></form>
 </div></main></body></html>`)
 }
 
@@ -827,16 +850,18 @@ func (s *Service) phone2FAPage(w http.ResponseWriter, pair, token, errMsg string
 
 // markSignedIn tells the console session that a phone has signed in, which is what makes the
 // code appear on the television. Nothing is claimed yet: the code still has to be typed back.
-func (s *Service) markSignedIn(pair string, sess phoneSession) {
+// Re-signing in with another account while still unclaimed updates the name shown on screen.
+func (s *Service) markSignedIn(pair string, sess phoneSession) bool {
 	if pair == "" {
-		return
+		return false
 	}
 	code, p := s.links.byPair(pair)
-	if p == nil || p.State != linkWaiting {
-		return
+	if p == nil || (p.State != linkWaiting && p.State != linkSignedIn) {
+		return false
 	}
 	s.links.update(code, func(p *pendingLink) {
 		p.State, p.Username = linkSignedIn, sess.Username
 	})
 	log.Printf("[link] %s signed in on the phone; console may show its code", redact.Tag(sess.Username))
+	return true
 }

@@ -560,10 +560,14 @@ func (s *Service) authorizeRedirect(q url.Values, code string) string {
 }
 
 // authorizePage is what the console browser shows. Typing an e-mail and password with a
+// controller is miserable, so the QR path leads: a pairing square to scan, the code hidden until
+// either a phone signs in via that square or the person holding the controller chooses "Show code"
+// to pair via the typed address, and approval always on the console. The password form stays one
+// fold down for anyone without a phone to hand.
 // The console page describes a phone path only when a phone has somewhere to go; see linkBaseURL.
 func phoneIntro(ok bool) string {
 	if ok {
-		return "Scan the code with your phone, sign in there, then approve it here."
+		return "Scan the QR code with your phone, sign in there, then approve it here."
 	}
 	return "Sign in below to link this console."
 }
@@ -577,25 +581,28 @@ func qrPanel(ok bool, linkURL string) string {
 
 func phoneSteps(ok bool) string {
 	if ok {
-		return `<li>Scan the square with your phone&rsquo;s camera.</li>
-      <li>Sign in to OpenPak on the phone.</li>
-      <li>Check this code matches, then approve below.</li>`
+		return `<li>Scan the QR code with your phone&rsquo;s camera.</li>
+      <li>Sign in to OpenPak on your phone &mdash; a 6-digit code will appear here.</li>
+      <li>Enter that code on your phone, then choose <strong>Approve</strong> here.</li>`
 	}
-	return `<li>Sign in below.</li>
-      <li>Check this code matches, then approve.</li>`
+	return `<li>Sign in with your OpenPak account below.</li>`
+}
+
+func phoneDisplayURL(base string) string {
+	b := strings.TrimPrefix(base, "https://")
+	b = strings.TrimPrefix(b, "http://")
+	return b + "/link"
 }
 
 func phoneAddress(ok bool, base string) string {
 	if !ok {
 		return ""
 	}
-	return `<p style="margin:10px 0 0;font-size:0.9rem">or open <strong>` +
-		html.EscapeString(strings.TrimPrefix(base, "http://")) + `/link</strong> on your phone</p>`
+	return `<p style="margin:12px 0 0;font-size:0.9rem">Can&rsquo;t scan? Open <strong>` +
+		html.EscapeString(phoneDisplayURL(base)) + `</strong> on your phone and choose <strong>Show code</strong> below.</p>` +
+		`<p style="margin:12px 0 0"><button id="reveal" class="ghost" type="button">Show code</button></p>`
 }
 
-// controller is miserable, so the QR path leads: a code and an image to scan, the page polls
-// for a phone to claim it, and the person at the console approves. The password form is still
-// there, one fold down, for anyone without a phone to hand.
 // authorize2FAPage: the password proved on the television and the account
 // wants its second factor. Same six digits (or a recovery code) as the phone
 // flow, styled for the sofa.
@@ -627,64 +634,76 @@ func (s *Service) authorizePage(w http.ResponseWriter, r *http.Request, q url.Va
 	// to Nintendo, since that is who owns that name everywhere except on this console.
 	linkBase, phoneOK := s.linkBaseURL(r)
 	linkURL := linkBase + "/link?p=" + pair
+	linkDisplay := phoneDisplayURL(linkBase)
 	var e string
 	if msg != "" {
 		e = msg
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprint(w, pageHeadFor("Link this console", "console")+`
-<h1>Link this console</h1>
-<p>`+phoneIntro(phoneOK)+`</p>
-<div class="card"><div class="split">
-  `+qrPanel(phoneOK, linkURL)+`
-  <div>
-    <ol class="steps">
-      `+phoneSteps(phoneOK)+`
-    </ol>
-    <div id="codebox" hidden>
-      <p style="margin:16px 0 0">Type this on your phone:</p>
-      <p style="margin:8px 0 0"><span class="code">`+groupCode(code)+`</span></p>
-    </div>
-    `+phoneAddress(phoneOK, linkBase)+`
-    <p id="status" style="margin:14px 0 0">Waiting for you to sign in on your phone&hellip;</p>
-    <div id="confirm" hidden>
-      <button id="approve" type="button">Approve</button>
-      <button id="deny" class="ghost" type="button">Not me</button>
-    </div>
-  </div>
-</div></div>
-
-<details><summary>No phone? Sign in here instead</summary>
-<div class="card" style="margin-top:14px">`+e+`<form method="post">
-<label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="username">
-<label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password">
-`+hidden.String()+`<button type="submit">Sign in</button></form></div></details>
-<script>
+	detailsOpen := ""
+	statusBlock := `<p id="status" style="margin:14px 0 0">Waiting for you to sign in on your phone&hellip;</p>`
+	if !phoneOK {
+		detailsOpen = " open"
+		statusBlock = ""
+	}
+	scriptBlock := ""
+	if phoneOK {
+		scriptBlock = `<script>
 (function () {
-  var code = `+"\""+code+"\""+`, status = document.getElementById("status"),
+  var code = ` + strconv.Quote(code) + `, linkDisplay = ` + strconv.Quote(linkDisplay) + `,
+      codebox = document.getElementById("codebox"),
+      reveal = document.getElementById("reveal"),
+      status = document.getElementById("status"),
       confirm = document.getElementById("confirm"), done = false;
+  function setStatus(prefix, account, suffix) {
+    status.textContent = "";
+    status.appendChild(document.createTextNode(prefix));
+    var b = document.createElement("strong");
+    b.textContent = account;
+    status.appendChild(b);
+    status.appendChild(document.createTextNode(suffix));
+  }
+  function hideReveal() {
+    if (reveal) {
+      reveal.hidden = true;
+      reveal.style.display = "none";
+    }
+  }
+  function showCode() {
+    codebox.hidden = false;
+    codebox.removeAttribute("hidden");
+    hideReveal();
+  }
+  if (reveal) {
+    reveal.onclick = function () {
+      showCode();
+      status.textContent = "Open " + linkDisplay + " on your phone, sign in, and enter the code above.";
+    };
+  }
   function poll() {
     if (done) return;
     var x = new XMLHttpRequest();
-    x.open("GET", "/connect/1.0.0/qr/state?c=" + code, true);
+    x.open("GET", "/connect/1.0.0/qr/state?c=" + code + "&_=" + new Date().getTime(), true);
     x.onreadystatechange = function () {
       if (x.readyState !== 4) return;
       var d = {};
       try { d = JSON.parse(x.responseText); } catch (e) { return; }
       if (d.state === "signed_in") {
-        document.getElementById("codebox").hidden = false;
-        status.innerHTML = "Signed in as <strong>" + d.account + "</strong>. Now type the code above.";
+        showCode();
+        setStatus("Signed in as ", d.account || "", ". Now type the code above.");
       } else if (d.state === "claimed") {
-        status.innerHTML = "Signed in on your phone as <strong>" + d.account + "</strong>. Approve to finish.";
+        hideReveal();
+        setStatus("Signed in on your phone as ", d.account || "", ". Approve to finish.");
         confirm.hidden = false;
+        confirm.removeAttribute("hidden");
       } else if (d.state === "expired") {
+        hideReveal();
         status.textContent = "This code expired. Reload the page for a new one.";
         done = true;
       }
     };
     x.send();
   }
-  setInterval(poll, `+pollEvery+`);
+  setInterval(poll, ` + pollEvery + `);
   poll();
   document.getElementById("approve").onclick = function () {
     done = true;
@@ -707,7 +726,37 @@ func (s *Service) authorizePage(w http.ResponseWriter, r *http.Request, q url.Va
     window.location.reload();
   };
 })();
-</script></main></body></html>`)
+</script>`
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprint(w, pageHeadFor("Link this console", "console")+`
+<h1>Link this console</h1>
+<p>`+phoneIntro(phoneOK)+`</p>
+<div class="card"><div class="split">
+  `+qrPanel(phoneOK, linkURL)+`
+  <div>
+    <ol class="steps">
+      `+phoneSteps(phoneOK)+`
+    </ol>
+    <div id="codebox" hidden>
+      <p style="margin:16px 0 0">Type this on your phone:</p>
+      <p style="margin:8px 0 0"><span class="code">`+groupCode(code)+`</span></p>
+    </div>
+    `+phoneAddress(phoneOK, linkBase)+`
+    `+statusBlock+`
+    <div id="confirm" hidden>
+      <button id="approve" type="button">Approve</button>
+      <button id="deny" class="ghost" type="button">Not me</button>
+    </div>
+  </div>
+</div></div>
+
+<details`+detailsOpen+`><summary>No phone? Sign in here instead</summary>
+<div class="card" style="margin-top:14px">`+e+`<form method="post">
+<label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="username">
+<label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password">
+`+hidden.String()+`<button type="submit">Sign in</button></form></div></details>
+`+scriptBlock+`</main></body></html>`)
 }
 
 // naProfile is the country and birthday the Nintendo Account object carries. A real Nintendo

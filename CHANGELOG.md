@@ -13,6 +13,10 @@ of truth; this file is the readable summary.
 
 ## Unreleased
 
+- Switch account linking (`internal/nxaccount/na.go`, `internal/nxaccount/link.go`, `openpak/prds#884`):
+  - Keep the 6-digit linking code hidden on initial load (preserving the screen-photo threat model) and add an on-console **Show code** button beside `link.openpak.org/link` so players who open `/link` manually instead of scanning the QR can reveal the code from the console rather than hitting a deadlock.
+  - Clarify the console steps, strip `https://` in the displayed link address, auto-open the fallback email/password form when `NX_LINK_BASE_URL` is unset, escape the account name via DOM `textContent`, and add a cache-buster to `/connect/1.0.0/qr/state` polling.
+  - Show inline guidance on `/link` when `pair` is missing or expired, allow the space in grouped `123 456` codes in HTML validation (`maxlength="7"`, `pattern="[0-9]{3}\s?[0-9]{3}"`), update the displayed console account when switching accounts on `/link`, and preserve `?p=` on `GET /link/signout`.
 - Mitigate `dragons` log/traffic flood from FW 23.5/23.6 consoles (`openpak/prds#768`):
   - Add 60-second summary aggregation (`httplog.Options.Aggregate`) for fast `2xx` responses on looping `dragons` routes (`/elicense_archives/publish`, `/rights/publish_device_linked_elicenses`, `/elicenses/revoke`) and internal `/internal/identity/presence/renew`, while continuing to log all `>=400` and slow (`>=1s`) requests immediately.
   - Remove redundant per-request `[dragons] ... -> no archives` log line in `internal/dauth/dauth.go`.

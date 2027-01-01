@@ -266,3 +266,113 @@ func TestPhonePathIsOfferedWhenAnAddressIsConfigured(t *testing.T) {
 		t.Error("no QR image came with the link")
 	}
 }
+
+func TestAuthorizePageHidesCodeAndOffersReveal(t *testing.T) {
+	s := New(&core.Core{}, nil)
+	t.Setenv("NX_LINK_BASE_URL", "https://link.openpak.org")
+
+	r := httptest.NewRequest(http.MethodGet, "https://accounts.nintendo.com/connect/1.0.0/authorize?client_id=abc&redirect_uri=nintendo://app&response_type=session_token_code&state=st", nil)
+	w := httptest.NewRecorder()
+	s.authorizePage(w, r, r.URL.Query(), "")
+
+	body := w.Body.String()
+	for _, want := range []string{
+		`<div id="codebox" hidden>`,
+		`<button id="reveal" class="ghost" type="button">Show code</button>`,
+		`<strong>link.openpak.org/link</strong>`,
+		`&_=" + new Date().getTime()`,
+		`b.textContent = account`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("authorizePage missing %q", want)
+		}
+	}
+	for _, forbidden := range []string{
+		`https://link.openpak.org/link`,
+		`status.innerHTML`,
+	} {
+		if strings.Contains(body, forbidden) {
+			t.Errorf("authorizePage unexpectedly contains %q", forbidden)
+		}
+	}
+}
+
+func TestAuthorizePageWithoutPhonePathAutoOpensForm(t *testing.T) {
+	s := New(&core.Core{}, nil)
+	t.Setenv("NX_LINK_BASE_URL", "")
+
+	r := httptest.NewRequest(http.MethodGet, "https://accounts.nintendo.com/connect/1.0.0/authorize", nil)
+	w := httptest.NewRecorder()
+	s.authorizePage(w, r, r.URL.Query(), "")
+
+	body := w.Body.String()
+	if !strings.Contains(body, `<details open>`) {
+		t.Error("without phone path, fallback sign-in form should open automatically")
+	}
+	if strings.Contains(body, `id="reveal"`) || strings.Contains(body, `class="qr"`) {
+		t.Error("without phone path, neither QR nor Show code should be rendered")
+	}
+}
+
+func TestPhoneConfirmHintsAndGroupedPattern(t *testing.T) {
+	s := New(&core.Core{}, nil)
+	_, activePair := s.links.new(url.Values{})
+
+	cases := []struct {
+		name     string
+		pair     string
+		wantHint string
+		noHint   bool
+	}{
+		{"missing pair", "", "Show code", false},
+		{"expired pair", "expired-pair", "QR code has expired", false},
+		{"active pair", activePair, "", true},
+	}
+	for _, tc := range cases {
+		w := httptest.NewRecorder()
+		s.phoneConfirmPage(w, "alice", tc.pair, "")
+		body := w.Body.String()
+		if !strings.Contains(body, `maxlength="7"`) || !strings.Contains(body, `pattern="[0-9]{3}\s?[0-9]{3}"`) {
+			t.Errorf("%s: code input should accept grouped 6-digit codes", tc.name)
+		}
+		if tc.noHint {
+			if strings.Contains(body, "Show code") || strings.Contains(body, "QR code has expired") {
+				t.Errorf("%s: unexpected hint shown for active pair", tc.name)
+			}
+		} else if !strings.Contains(body, tc.wantHint) {
+			t.Errorf("%s: missing hint %q", tc.name, tc.wantHint)
+		}
+	}
+}
+
+func TestMarkSignedInUpdatesAccountOnSwitch(t *testing.T) {
+	s := New(&core.Core{}, nil)
+	code, pair := s.links.new(url.Values{})
+
+	if !s.markSignedIn(pair, phoneSession{PID: 1, Username: "first"}) {
+		t.Fatal("first markSignedIn failed")
+	}
+	if !s.markSignedIn(pair, phoneSession{PID: 2, Username: "second"}) {
+		t.Fatal("switching accounts while signed_in failed")
+	}
+	if got := s.links.get(code); got.State != linkSignedIn || got.Username != "second" {
+		t.Fatalf("got %+v, want signed_in for second", got)
+	}
+
+	s.links.update(code, func(p *pendingLink) { p.State = linkClaimed })
+	if s.markSignedIn(pair, phoneSession{PID: 3, Username: "third"}) {
+		t.Fatal("claimed link must not regress back to signed_in")
+	}
+}
+
+func TestSignOutGetPreservesPair(t *testing.T) {
+	s := New(&core.Core{}, nil)
+	r := httptest.NewRequest(http.MethodGet, "https://link.openpak.org/link/signout?p=pair123", nil)
+	w := httptest.NewRecorder()
+	if !s.QRRoutes(w, r, nil) {
+		t.Fatal("GET /link/signout not routed")
+	}
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/link?p=pair123" {
+		t.Fatalf("redirect = %d %q, want 303 /link?p=pair123", w.Code, w.Header().Get("Location"))
+	}
+}
