@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -74,7 +75,6 @@ func fetchChatAsset(r *http.Request, client *http.Client, path, wantCT string) (
 func serveInlineHomeChat(w http.ResponseWriter, r *http.Request, client *http.Client) {
 	h := w.Header()
 	h.Set("Cache-Control", "private, no-store")
-	h.Set("Connection", "close")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("X-Content-Type-Options", "nosniff")
 
@@ -121,6 +121,7 @@ func serveInlineHomeChat(w http.ResponseWriter, r *http.Request, client *http.Cl
 
 	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Content-Length", strconv.Itoa(len(doc)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.WriteString(w, doc)
 	log.Printf("[nso] HOME Chat inline status=200")
@@ -131,8 +132,8 @@ func serveHomeChat(w http.ResponseWriter, r *http.Request, client *http.Client) 
 	if path == "/" && r.Method == "GET" && r.URL.Query().Get("from") != "paywall" && strings.Contains(r.UserAgent(), "NsoApplet") {
 		if nxaccount.HomeStaticCheckActive(time.Now()) {
 			w.Header().Set("Cache-Control", "private, no-store")
-			w.Header().Set("Connection", "close")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Content-Length", strconv.Itoa(len(homeChatStaticHTML)))
 			w.WriteHeader(http.StatusOK)
 			_, _ = io.WriteString(w, homeChatStaticHTML)
 			log.Printf("[nso] HOME Chat static-check status=200")
@@ -146,7 +147,6 @@ func serveHomeChat(w http.ResponseWriter, r *http.Request, client *http.Client) 
 	}
 	h := w.Header()
 	h.Set("Cache-Control", "private, no-store")
-	h.Set("Connection", "close")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")

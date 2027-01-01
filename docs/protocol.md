@@ -86,10 +86,11 @@ development only, never production);
 
 The HOME NsoApplet opens the root of `lp1.nso.nintendo.net`. It stays on that
 origin: `GET /` serves a single self-contained `200 OK` HTML document with
-`/chat-lite/` CSS and JS inlined under per-request CSP nonces and `Connection: close`
-(avoiding redirect and multi-asset keep-alive stalls in `systemWeb`). The adapter
-also forwards `/chat-lite/*` assets and the v1 calls for Switch login, current user,
-DM and channel lists, message history, sends, read receipts and logout with `Connection: close`.
+`/chat-lite/` CSS and JS inlined under per-request CSP nonces and an explicit
+`Content-Length` (avoiding redirect and multi-asset fetches in `systemWeb`).
+The adapter also forwards `/chat-lite/*` assets and the v1 calls for Switch
+login, current user, DM and channel lists, message history, sends, read
+receipts and logout.
 The client requests a fresh player token through `nx.lhub.requestNaIdToken`.
 Only the silent Lhub client grant with a valid NA access token, the HOME
 redirect and a matching player gets `lhub-login-v1`. The internal profile

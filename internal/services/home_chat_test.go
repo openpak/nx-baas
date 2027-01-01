@@ -72,8 +72,8 @@ func TestHomeRoutes(t *testing.T) {
 			if w.Header().Get("Location") != "" {
 				t.Errorf("%s: unexpected redirect %q", c.url, w.Header().Get("Location"))
 			}
-			if w.Header().Get("Connection") != "close" {
-				t.Errorf("%s: Connection = %q want close", c.url, w.Header().Get("Connection"))
+			if w.Header().Get("Content-Length") == "" {
+				t.Errorf("%s: missing Content-Length", c.url)
 			}
 			body := w.Body.String()
 			if !strings.Contains(body, `<style id="chat-css" nonce="`) || !strings.Contains(body, `body{margin:0}</style>`) {
@@ -136,8 +136,8 @@ func TestHomeStaticDiagnosticPage(t *testing.T) {
 	if got := w.Header().Get("Location"); got != "" {
 		t.Fatalf("unexpected redirect Location %q", got)
 	}
-	if got := w.Header().Get("Connection"); got != "close" {
-		t.Fatalf("Connection = %q, want close", got)
+	if got := w.Header().Get("Content-Length"); got == "" {
+		t.Fatalf("missing Content-Length on static check")
 	}
 	if got := w.Header().Get("Content-Security-Policy"); got != "" {
 		t.Fatalf("unexpected CSP %q on static check", got)
@@ -190,7 +190,7 @@ func TestHomeProxy(t *testing.T) {
 		r.Header.Set("Nintendo-Account-Id", "private")
 		w := httptest.NewRecorder()
 		before := calls
-		if !serveHomeChat(w, r, client) || (calls != before) != c.ok || (w.Code == 200) != c.ok || w.Header().Get("Set-Cookie") != "" || w.Header().Get("Connection") != "close" {
+		if !serveHomeChat(w, r, client) || (calls != before) != c.ok || (w.Code == 200) != c.ok || w.Header().Get("Set-Cookie") != "" {
 			t.Error(c.path)
 		}
 	}
