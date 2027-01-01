@@ -3,7 +3,6 @@ package nxaccount
 import (
 	"net/url"
 	"nx-baas/internal/core"
-	"nx-baas/redact"
 	"testing"
 	"time"
 )
@@ -12,22 +11,22 @@ func TestHomeStaticCheckWindow(t *testing.T) {
 	resetHomeStaticCheck()
 	t.Cleanup(resetHomeStaticCheck)
 
-	aliceTag := redact.Tag("na-alice")
+	alicePrefix := homeStaticDigest("na-alice")[:16]
 	NoteHomeStaticCheck("na-alice")
 	if HomeStaticCheckActive(time.Now()) {
 		t.Fatal("static check armed when env unset")
 	}
 
-	t.Setenv("NX_HOME_CHAT_STATIC_TAGS", aliceTag)
+	t.Setenv("NX_HOME_CHAT_STATIC_SHA256", alicePrefix)
 	NoteHomeStaticCheck("na-bob")
 	if HomeStaticCheckActive(time.Now()) {
-		t.Fatal("static check armed for non-matching tag")
+		t.Fatal("static check armed for non-matching digest")
 	}
 
-	NoteHomeStaticCheck("na-alice")
+	NoteHomeStaticCheck("NA-ALICE")
 	now := time.Now()
 	if !HomeStaticCheckActive(now) {
-		t.Fatal("static check not armed for matching tag")
+		t.Fatal("static check not armed for matching digest")
 	}
 	if HomeStaticCheckActive(now.Add(homeStaticCheckTTL + time.Second)) {
 		t.Fatal("static check did not expire")

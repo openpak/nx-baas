@@ -1,6 +1,8 @@
 package nxaccount
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"net/url"
 	"strings"
 	"sync"
@@ -8,7 +10,6 @@ import (
 
 	"nx-baas/internal/core"
 	"nx-baas/internal/httpx"
-	"nx-baas/redact"
 )
 
 const LhubClient = "f4e5f2f3e022208b"
@@ -20,13 +21,23 @@ var (
 	homeStaticUntil time.Time
 )
 
-func homeStaticTagConfigured(tag string) bool {
-	raw := strings.TrimSpace(httpx.Getenv("NX_HOME_CHAT_STATIC_TAGS", ""))
-	if raw == "" || tag == "" {
+func homeStaticDigest(naID string) string {
+	norm := strings.ToLower(strings.TrimSpace(naID))
+	if norm == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(norm))
+	return hex.EncodeToString(sum[:])
+}
+
+func homeStaticDigestConfigured(digest string) bool {
+	raw := strings.TrimSpace(httpx.Getenv("NX_HOME_CHAT_STATIC_SHA256", ""))
+	if raw == "" || digest == "" {
 		return false
 	}
 	for _, part := range strings.Split(raw, ",") {
-		if strings.TrimSpace(part) == tag {
+		p := strings.ToLower(strings.TrimSpace(part))
+		if len(p) >= 12 && strings.HasPrefix(digest, p) {
 			return true
 		}
 	}
@@ -34,9 +45,10 @@ func homeStaticTagConfigured(tag string) bool {
 }
 
 // NoteHomeStaticCheck arms a short-lived static diagnostic window on / when
-// NX_HOME_CHAT_STATIC_TAGS lists the redacted NA tag of a silent Lhub launch.
+// NX_HOME_CHAT_STATIC_SHA256 lists a SHA-256 prefix (>=12 hex chars) of the
+// lowercased NA id for a silent Lhub launch.
 func NoteHomeStaticCheck(naID string) {
-	if !homeStaticTagConfigured(redact.Tag(naID)) {
+	if !homeStaticDigestConfigured(homeStaticDigest(naID)) {
 		return
 	}
 	homeStaticMu.Lock()
@@ -46,7 +58,7 @@ func NoteHomeStaticCheck(naID string) {
 
 // HomeStaticCheckActive reports whether a scoped static diagnostic window is active.
 func HomeStaticCheckActive(now time.Time) bool {
-	if strings.TrimSpace(httpx.Getenv("NX_HOME_CHAT_STATIC_TAGS", "")) == "" {
+	if strings.TrimSpace(httpx.Getenv("NX_HOME_CHAT_STATIC_SHA256", "")) == "" {
 		return false
 	}
 	homeStaticMu.Lock()

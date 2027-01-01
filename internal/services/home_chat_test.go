@@ -2,6 +2,8 @@ package services
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,7 +14,6 @@ import (
 	"nx-baas/internal/core"
 	"nx-baas/internal/nxaccount"
 	"nx-baas/internal/token"
-	"nx-baas/redact"
 )
 
 type chatTransport func(*http.Request) (*http.Response, error)
@@ -42,7 +43,8 @@ func TestHomeRoutes(t *testing.T) {
 }
 
 func TestHomeStaticDiagnosticPage(t *testing.T) {
-	t.Setenv("NX_HOME_CHAT_STATIC_TAGS", redact.Tag("na-diag"))
+	sum := sha256.Sum256([]byte("na-diag"))
+	t.Setenv("NX_HOME_CHAT_STATIC_SHA256", hex.EncodeToString(sum[:])[:16])
 	nxaccount.NoteHomeStaticCheck("na-diag")
 
 	r := httptest.NewRequest("GET", homeOrigin+"/?src_app_id=0100000000001000", nil)
