@@ -118,10 +118,7 @@ func (s *Service) alertLink(ctx context.Context, account string, pid uint64) str
 	return hex.EncodeToString(digest[:])
 }
 
-// Recheck the device identity at the end of the long poll. A lobby cookie
-// or a normal account token can read chat but cannot request this field.
-func (s *Service) writeChatEvents(w http.ResponseWriter, r *http.Request, account string, resp chatEventsResponseDTO) {
-	w.Header().Set("Cache-Control", "private, no-store")
+func (s *Service) communityAlert(r *http.Request, account string) (string, *communityPreview) {
 	keys := r.Header.Values(installationHeader)
 	auth := r.Header.Values("Authorization")
 	if s.CommunityAlerts != nil && len(keys) == 1 && installationFormat.MatchString(strings.TrimPrefix(keys[0], "home-")) &&
@@ -137,10 +134,19 @@ func (s *Service) writeChatEvents(w http.ResponseWriter, r *http.Request, accoun
 			rich := home && r.Header.Get("X-OpenPak-Chat-Preview") == "1"
 			signal, preview := s.CommunityAlerts.snapshot(r.Context(), account, key, binding, rich)
 			if signal != "" && s.alertLink(r.Context(), account, pid) == link {
-				resp.CommunityDM = signal
-				resp.CommunityPreview = preview
+				return signal, preview
 			}
 		}
+	}
+	return "", nil
+}
+
+// Recheck the device identity at the end of the long poll. A lobby cookie
+// or a normal account token can read chat but cannot request this field.
+func (s *Service) writeChatEvents(w http.ResponseWriter, r *http.Request, account string, resp chatEventsResponseDTO) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if resp.CommunityDM == "" {
+		resp.CommunityDM, resp.CommunityPreview = s.communityAlert(r, account)
 	}
 	httpx.WriteJSON(w, http.StatusOK, resp)
 }

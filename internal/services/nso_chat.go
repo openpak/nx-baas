@@ -502,6 +502,12 @@ func (s *Service) chatEvents(w http.ResponseWriter, r *http.Request) {
 		s.writeChatEvents(w, r, account, resp)
 		return
 	}
+	if signal, preview := s.communityAlert(r, account); strings.HasSuffix(signal, ":1") {
+		resp.CommunityDM = signal
+		resp.CommunityPreview = preview
+		s.writeChatEvents(w, r, account, resp)
+		return
+	}
 
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
@@ -533,6 +539,12 @@ func (s *Service) chatEvents(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if len(next.Events) > 0 {
+				s.writeChatEvents(w, r, account, next)
+				return
+			}
+			if signal, preview := s.communityAlert(r, account); strings.HasSuffix(signal, ":1") {
+				next.CommunityDM = signal
+				next.CommunityPreview = preview
 				s.writeChatEvents(w, r, account, next)
 				return
 			}

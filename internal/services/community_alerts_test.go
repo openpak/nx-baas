@@ -149,6 +149,29 @@ func TestCommunityAlerts(t *testing.T) {
 	if json.Unmarshal(w.Body.Bytes(), &response) != nil || response.CommunityDM != signal || response.CommunityPreview == nil || *response.CommunityPreview != (communityPreview{Name: "Sam", Text: "Hello", Avatar: 42}) {
 		t.Fatal("missing bound preview")
 	}
+
+	// Long-poll wakes early on chatPollInterval as soon as a new Community alert (:1) arrives
+	// instead of waiting for the full timeout deadline.
+	origInterval := chatPollInterval
+	chatPollInterval = 25 * time.Millisecond
+	defer func() { chatPollInterval = origInterval }()
+	quiet := strings.Repeat("3", 32) + ":0000000000000001:0"
+	reply.Store(quiet)
+	go func() {
+		time.Sleep(60 * time.Millisecond)
+		reply.Store(signal)
+	}()
+	start := time.Now()
+	w = e.req("GET", "/_openpak/chat/events?timeout=5s", tok, "", nil, map[string]string{installationHeader: installation})
+	elapsed := time.Since(start)
+	var wake chatEventsResponseDTO
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &wake) != nil || wake.CommunityDM != signal {
+		t.Fatalf("expected early Community alert wakeup, got code=%d body=%s", w.Code, w.Body.String())
+	}
+	if elapsed >= 2*time.Second {
+		t.Fatalf("Community alert waited too long (%v); expected early wakeup before 5s deadline", elapsed)
+	}
+
 	server.Close()
 	poll(tok, installation, "0", "")
 }
