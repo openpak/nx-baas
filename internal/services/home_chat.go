@@ -2,6 +2,8 @@ package services
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"io"
 	"log"
 	"net/http"
@@ -15,6 +17,9 @@ import (
 
 const homeOrigin = "https://lp1.nso.nintendo.net"
 const communityOrigin = "https://community.openpak.org"
+const chatScriptTag = `<script async src="chat.js"></script>`
+const chatViewportOrig = `<meta name="viewport" content="width=device-width,initial-scale=1">`
+const chatViewportHome = `<meta name="viewport" content="width=1280,initial-scale=1,maximum-scale=1,user-scalable=no">`
 
 const homeChatStaticHTML = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">` +
 	`<meta name="viewport" content="width=1280,initial-scale=1,maximum-scale=1,user-scalable=no">` +
@@ -40,11 +45,92 @@ func HomeChat(w http.ResponseWriter, r *http.Request) bool {
 	return serveHomeChat(w, r, chatHTTP)
 }
 
+func fetchChatAsset(r *http.Request, client *http.Client, path, wantCT string) ([]byte, int) {
+	up, err := http.NewRequestWithContext(r.Context(), http.MethodGet, communityOrigin+path, nil)
+	if err != nil {
+		return nil, http.StatusInternalServerError
+	}
+	resp, err := client.Do(up)
+	if err != nil {
+		return nil, http.StatusBadGateway
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return nil, http.StatusBadGateway
+	}
+	if resp.StatusCode >= 400 {
+		return nil, resp.StatusCode
+	}
+	if !strings.HasPrefix(resp.Header.Get("Content-Type"), wantCT) {
+		return nil, http.StatusBadGateway
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, (4<<20)+1))
+	if err != nil || len(data) > 4<<20 {
+		return nil, http.StatusBadGateway
+	}
+	return data, resp.StatusCode
+}
+
+func serveInlineHomeChat(w http.ResponseWriter, r *http.Request, client *http.Client) {
+	h := w.Header()
+	h.Set("Cache-Control", "private, no-store")
+	h.Set("Connection", "close")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("X-Content-Type-Options", "nosniff")
+
+	htmlBytes, status := fetchChatAsset(r, client, "/chat-lite/", "text/html")
+	if status != http.StatusOK {
+		log.Printf("[nso] HOME Chat inline html status=%d", status)
+		w.WriteHeader(status)
+		return
+	}
+	cssBytes, status := fetchChatAsset(r, client, "/chat-lite/chat.css", "text/css")
+	if status != http.StatusOK {
+		log.Printf("[nso] HOME Chat inline css status=%d", status)
+		w.WriteHeader(status)
+		return
+	}
+	jsBytes, status := fetchChatAsset(r, client, "/chat-lite/chat.js", "application/javascript")
+	if status != http.StatusOK {
+		log.Printf("[nso] HOME Chat inline js status=%d", status)
+		w.WriteHeader(status)
+		return
+	}
+
+	htmlStr := string(htmlBytes)
+	cssStr := string(cssBytes)
+	jsStr := string(jsBytes)
+	if !strings.Contains(htmlStr, "</head>") || !strings.Contains(htmlStr, chatScriptTag) ||
+		strings.Contains(strings.ToLower(cssStr), "</style") ||
+		strings.Contains(strings.ToLower(jsStr), "</script") {
+		log.Printf("[nso] HOME Chat inline reject malformed asset")
+		w.WriteHeader(http.StatusBadGateway)
+		return
+	}
+
+	var rawNonce [16]byte
+	if _, err := rand.Read(rawNonce[:]); err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	nonce := hex.EncodeToString(rawNonce[:])
+
+	doc := strings.Replace(htmlStr, chatViewportOrig, chatViewportHome, 1)
+	doc = strings.Replace(doc, "</head>", `<style id="chat-css" nonce="`+nonce+`">`+cssStr+`</style></head>`, 1)
+	doc = strings.Replace(doc, chatScriptTag, `<script nonce="`+nonce+`">`+jsStr+`</script>`, 1)
+
+	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.WriteString(w, doc)
+	log.Printf("[nso] HOME Chat inline status=200")
+}
+
 func serveHomeChat(w http.ResponseWriter, r *http.Request, client *http.Client) bool {
 	path := r.URL.Path
 	if path == "/" && r.Method == "GET" && r.URL.Query().Get("from") != "paywall" && strings.Contains(r.UserAgent(), "NsoApplet") {
-		w.Header().Set("Cache-Control", "private, no-store")
 		if nxaccount.HomeStaticCheckActive(time.Now()) {
+			w.Header().Set("Cache-Control", "private, no-store")
 			w.Header().Set("Connection", "close")
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			w.WriteHeader(http.StatusOK)
@@ -52,7 +138,7 @@ func serveHomeChat(w http.ResponseWriter, r *http.Request, client *http.Client) 
 			log.Printf("[nso] HOME Chat static-check status=200")
 			return true
 		}
-		http.Redirect(w, r, "/chat-lite/", http.StatusFound)
+		serveInlineHomeChat(w, r, client)
 		return true
 	}
 	if !strings.HasPrefix(path, "/chat-lite/") && !strings.HasPrefix(path, "/api/v1/") {
@@ -60,6 +146,7 @@ func serveHomeChat(w http.ResponseWriter, r *http.Request, client *http.Client) 
 	}
 	h := w.Header()
 	h.Set("Cache-Control", "private, no-store")
+	h.Set("Connection", "close")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")

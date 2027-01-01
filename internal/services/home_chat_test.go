@@ -21,6 +21,31 @@ type chatTransport func(*http.Request) (*http.Response, error)
 func (f chatTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestHomeRoutes(t *testing.T) {
+	inlineClient := &http.Client{Transport: chatTransport(func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/chat-lite/":
+			return &http.Response{
+				StatusCode: 200,
+				Header:     http.Header{"Content-Type": {"text/html; charset=utf-8"}},
+				Body:       io.NopCloser(strings.NewReader(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><script async src="chat.js"></script></body></html>`)),
+			}, nil
+		case "/chat-lite/chat.css":
+			return &http.Response{
+				StatusCode: 200,
+				Header:     http.Header{"Content-Type": {"text/css; charset=utf-8"}},
+				Body:       io.NopCloser(strings.NewReader(`body{margin:0}`)),
+			}, nil
+		case "/chat-lite/chat.js":
+			return &http.Response{
+				StatusCode: 200,
+				Header:     http.Header{"Content-Type": {"application/javascript; charset=utf-8"}},
+				Body:       io.NopCloser(strings.NewReader(`console.log("ok");`)),
+			}, nil
+		default:
+			t.Fatalf("unexpected inline fetch %s", r.URL.Path)
+			return nil, nil
+		}
+	})}
 	for _, c := range []struct {
 		url  string
 		home bool
@@ -30,8 +55,39 @@ func TestHomeRoutes(t *testing.T) {
 		r := httptest.NewRequest("GET", c.url, nil)
 		r.Header.Set("User-Agent", "Switch NsoApplet")
 		w := httptest.NewRecorder()
-		if HomeChat(w, r) != c.home || c.home && w.Header().Get("Location") != "/chat-lite/" {
-			t.Error(c.url)
+		got := false
+		if strings.HasPrefix(c.url, homeOrigin) {
+			got = serveHomeChat(w, r, inlineClient)
+		} else {
+			got = HomeChat(w, r)
+		}
+		if got != c.home {
+			t.Errorf("%s: got %v want %v", c.url, got, c.home)
+			continue
+		}
+		if c.home {
+			if w.Code != http.StatusOK {
+				t.Errorf("%s: status = %d want 200", c.url, w.Code)
+			}
+			if w.Header().Get("Location") != "" {
+				t.Errorf("%s: unexpected redirect %q", c.url, w.Header().Get("Location"))
+			}
+			if w.Header().Get("Connection") != "close" {
+				t.Errorf("%s: Connection = %q want close", c.url, w.Header().Get("Connection"))
+			}
+			body := w.Body.String()
+			if !strings.Contains(body, `<style id="chat-css" nonce="`) || !strings.Contains(body, `body{margin:0}</style>`) {
+				t.Errorf("%s: missing inlined chat.css", c.url)
+			}
+			if !strings.Contains(body, `<script nonce="`) || !strings.Contains(body, `console.log("ok");</script>`) {
+				t.Errorf("%s: missing inlined chat.js", c.url)
+			}
+			if strings.Contains(body, `src="chat.js"`) {
+				t.Errorf("%s: external chat.js tag still present", c.url)
+			}
+			if !strings.Contains(w.Header().Get("Content-Security-Policy"), "script-src 'nonce-") {
+				t.Errorf("%s: missing CSP nonce: %q", c.url, w.Header().Get("Content-Security-Policy"))
+			}
 		}
 	}
 	t.Setenv("NX_HOME_CHAT", "0")
@@ -39,6 +95,27 @@ func TestHomeRoutes(t *testing.T) {
 	r.Header.Set("User-Agent", "NsoApplet")
 	if HomeChat(httptest.NewRecorder(), r) {
 		t.Fatal("disabled route")
+	}
+}
+
+func TestHomeInlineRejectsClosingTags(t *testing.T) {
+	badClient := &http.Client{Transport: chatTransport(func(r *http.Request) (*http.Response, error) {
+		switch r.URL.Path {
+		case "/chat-lite/":
+			return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/html"}}, Body: io.NopCloser(strings.NewReader(`<html><head></head><body><script async src="chat.js"></script></body></html>`))}, nil
+		case "/chat-lite/chat.css":
+			return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"text/css"}}, Body: io.NopCloser(strings.NewReader(`</style><script>bad</script>`))}, nil
+		case "/chat-lite/chat.js":
+			return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/javascript"}}, Body: io.NopCloser(strings.NewReader(`ok()`))}, nil
+		default:
+			return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader(""))}, nil
+		}
+	})}
+	r := httptest.NewRequest("GET", homeOrigin+"/", nil)
+	r.Header.Set("User-Agent", "Switch NsoApplet")
+	w := httptest.NewRecorder()
+	if !serveHomeChat(w, r, badClient) || w.Code != http.StatusBadGateway {
+		t.Fatalf("expected 502 on malformed CSS closing tag, got %d", w.Code)
 	}
 }
 
@@ -113,7 +190,7 @@ func TestHomeProxy(t *testing.T) {
 		r.Header.Set("Nintendo-Account-Id", "private")
 		w := httptest.NewRecorder()
 		before := calls
-		if !serveHomeChat(w, r, client) || (calls != before) != c.ok || (w.Code == 200) != c.ok || w.Header().Get("Set-Cookie") != "" {
+		if !serveHomeChat(w, r, client) || (calls != before) != c.ok || (w.Code == 200) != c.ok || w.Header().Get("Set-Cookie") != "" || w.Header().Get("Connection") != "close" {
 			t.Error(c.path)
 		}
 	}
