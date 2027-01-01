@@ -156,7 +156,7 @@ func serveHomeChat(w http.ResponseWriter, r *http.Request, client *http.Client) 
 	allowed := false
 	switch r.Method {
 	case "GET":
-		allowed = query == "" && (asset != "" || path == "/api/v1/users/@me" || path == "/api/v1/users/@me/channels" || path == "/api/v1/guilds/1582520607717720065/channels") || query == "limit=25" && chatMessages.MatchString(path)
+		allowed = query == "" && (asset != "" || path == "/api/v1/users/@me" || path == "/api/v1/users/@me/channels" || path == "/api/v1/users/@me/openpak/read-states" || path == "/api/v1/guilds/1582520607717720065/channels") || query == "limit=25" && chatMessages.MatchString(path)
 	case "POST":
 		allowed = query == "" && r.Header.Get("Content-Type") == "application/json" && (login || path == "/api/v1/auth/logout" || path == "/api/v1/users/@me/openpak/switch-home-alerts" || chatMessages.MatchString(path) || chatAck.MatchString(path))
 	}

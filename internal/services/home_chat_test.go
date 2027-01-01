@@ -183,6 +183,9 @@ func TestHomeProxy(t *testing.T) {
 		{"POST", "/api/v1/users/@me/openpak/switch-home-alerts", true},
 		{"GET", "/api/v1/users/@me/openpak/switch-home-alerts", false},
 		{"POST", "/api/v1/users/@me/openpak/switch-home-alerts?enable=1", false},
+		{"GET", "/api/v1/users/@me/openpak/read-states", true},
+		{"POST", "/api/v1/users/@me/openpak/read-states", false},
+		{"GET", "/api/v1/users/@me/openpak/read-states?all=1", false},
 		{"GET", "/chat-lite/", true}, {"GET", "/api/v1/users/@me", true}, {"GET", "/api/v1/channels/123/messages?limit=25", true}, {"POST", "/api/v1/channels/2/messages", true}, {"POST", "/api/v1/channels/2/messages/3/ack", true}, {"POST", "/api/v1/auth/openpak/switch-login", true}, {"GET", "/api/v1/users/@me?x=3", false}, {"POST", "/api/v1/auth/login", false}, {"GET", "/api/v1/channels/1/messages?limit=50", false}, {"DELETE", "/api/v1/channels/1/messages", false}, {"GET", "/chat-lite/../../admin", false},
 	} {
 		r := httptest.NewRequest(c.method, homeOrigin+c.path, strings.NewReader("{}"))
