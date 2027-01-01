@@ -10,10 +10,21 @@ import (
 	"time"
 
 	"nx-baas/internal/httpx"
+	"nx-baas/internal/nxaccount"
 )
 
 const homeOrigin = "https://lp1.nso.nintendo.net"
 const communityOrigin = "https://community.openpak.org"
+
+const homeChatStaticHTML = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">` +
+	`<meta name="viewport" content="width=1280,initial-scale=1,maximum-scale=1,user-scalable=no">` +
+	`<title>OpenPak Chat — Static Check</title>` +
+	`<style>body{margin:0;padding:48px;background:#1e1e23;color:#f4f4f6;font-family:sans-serif;line-height:1.5}` +
+	`h1{margin:0 0 12px;font-size:32px}p{margin:0 0 12px;font-size:22px;max-width:860px;color:#d0d4dc}</style>` +
+	`</head><body><h1>OpenPak Chat — Static Check</h1>` +
+	`<p>Minimal static HTML served directly on / with no scripts, external stylesheets, profile calls, timers, or HTTP keep-alive.</p>` +
+	`<p>Wait about 30 seconds here, then press B or HOME to close and verify the suspended game resumes.</p>` +
+	`</body></html>`
 
 var chatMessages = regexp.MustCompile("^/api/v1/channels/[1-9][0-9]{0,19}/messages$")
 var chatAck = regexp.MustCompile("^/api/v1/channels/[1-9][0-9]{0,19}/messages/[1-9][0-9]{0,19}/ack$")
@@ -33,6 +44,14 @@ func serveHomeChat(w http.ResponseWriter, r *http.Request, client *http.Client) 
 	path := r.URL.Path
 	if path == "/" && r.Method == "GET" && r.URL.Query().Get("from") != "paywall" && strings.Contains(r.UserAgent(), "NsoApplet") {
 		w.Header().Set("Cache-Control", "private, no-store")
+		if nxaccount.HomeStaticCheckActive(time.Now()) {
+			w.Header().Set("Connection", "close")
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(http.StatusOK)
+			_, _ = io.WriteString(w, homeChatStaticHTML)
+			log.Printf("[nso] HOME Chat static-check status=200")
+			return true
+		}
 		http.Redirect(w, r, "/chat-lite/", http.StatusFound)
 		return true
 	}

@@ -12,6 +12,7 @@ import (
 	"nx-baas/internal/core"
 	"nx-baas/internal/nxaccount"
 	"nx-baas/internal/token"
+	"nx-baas/redact"
 )
 
 type chatTransport func(*http.Request) (*http.Response, error)
@@ -37,6 +38,37 @@ func TestHomeRoutes(t *testing.T) {
 	r.Header.Set("User-Agent", "NsoApplet")
 	if HomeChat(httptest.NewRecorder(), r) {
 		t.Fatal("disabled route")
+	}
+}
+
+func TestHomeStaticDiagnosticPage(t *testing.T) {
+	t.Setenv("NX_HOME_CHAT_STATIC_TAGS", redact.Tag("na-diag"))
+	nxaccount.NoteHomeStaticCheck("na-diag")
+
+	r := httptest.NewRequest("GET", homeOrigin+"/?src_app_id=0100000000001000", nil)
+	r.Header.Set("User-Agent", "Switch NsoApplet")
+	w := httptest.NewRecorder()
+	if !HomeChat(w, r) {
+		t.Fatal("expected HomeChat to handle static diagnostic request")
+	}
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", w.Code)
+	}
+	if got := w.Header().Get("Location"); got != "" {
+		t.Fatalf("unexpected redirect Location %q", got)
+	}
+	if got := w.Header().Get("Connection"); got != "close" {
+		t.Fatalf("Connection = %q, want close", got)
+	}
+	if got := w.Header().Get("Content-Security-Policy"); got != "" {
+		t.Fatalf("unexpected CSP %q on static check", got)
+	}
+	body := w.Body.String()
+	if strings.Contains(body, "<script") || strings.Contains(body, "<link") {
+		t.Fatalf("static check must not include script or link tags")
+	}
+	if !strings.Contains(body, "Static Check") {
+		t.Fatalf("missing static check marker in body")
 	}
 }
 func TestHomeProxy(t *testing.T) {

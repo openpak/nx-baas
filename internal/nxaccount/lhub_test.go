@@ -3,9 +3,36 @@ package nxaccount
 import (
 	"net/url"
 	"nx-baas/internal/core"
+	"nx-baas/redact"
 	"testing"
 	"time"
 )
+
+func TestHomeStaticCheckWindow(t *testing.T) {
+	resetHomeStaticCheck()
+	t.Cleanup(resetHomeStaticCheck)
+
+	aliceTag := redact.Tag("na-alice")
+	NoteHomeStaticCheck("na-alice")
+	if HomeStaticCheckActive(time.Now()) {
+		t.Fatal("static check armed when env unset")
+	}
+
+	t.Setenv("NX_HOME_CHAT_STATIC_TAGS", aliceTag)
+	NoteHomeStaticCheck("na-bob")
+	if HomeStaticCheckActive(time.Now()) {
+		t.Fatal("static check armed for non-matching tag")
+	}
+
+	NoteHomeStaticCheck("na-alice")
+	now := time.Now()
+	if !HomeStaticCheckActive(now) {
+		t.Fatal("static check not armed for matching tag")
+	}
+	if HomeStaticCheckActive(now.Add(homeStaticCheckTTL + time.Second)) {
+		t.Fatal("static check did not expire")
+	}
+}
 
 func TestHomeGrant(t *testing.T) {
 	f := url.Values{"client_id": {LhubClient}, "redirect_uri": {"nintendo://lhub.nx.sys"}, "response_type": {"code id_token"}}

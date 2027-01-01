@@ -278,6 +278,9 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request, body []byte) {
 		}
 		c := Code{PID: pid, Username: id.Nickname, ClientID: form.Get("client_id"), NaID: id.NaID, Nonce: form.Get("nonce"), Created: time.Now()}
 		c.home = err == nil && homeGrant(form, cl, id.NaID)
+		if c.home {
+			NoteHomeStaticCheck(id.NaID)
+		}
 		code := s.IssueCode(c)
 		frag := url.Values{"state": {form.Get("state")}, "session_state": {token.RandHex(11)}, "code": {code}}
 		if strings.Contains(form.Get("response_type"), "id_token") {
