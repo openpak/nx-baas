@@ -4,6 +4,9 @@
 
 Allow outbound HTTPS to community.openpak.org and deploy the Website
 Chat Lite build with selected-player login before activating this adapter.
+The proxy forwards only the Chat Lite assets and allowlisted Community API
+routes (including `POST /api/v1/users/@me/openpak/switch-home-alerts` for
+the per-Switch-profile notification toggle).
 Set `NX_HOME_CHAT=0` and restart to restore the prior HOME page and disable
 the Lhub login grant. Leave unset for normal Chat. For single-device isolation,
 setting `NX_HOME_CHAT_STATIC_SHA256` to a comma-separated list of lowercase SHA-256
