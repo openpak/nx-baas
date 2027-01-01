@@ -137,3 +137,7 @@ internal game API at `/internal/switch/community-profile` with
 development mode. Only a current active Switch link returns the account
 and link IDs for private comparison. This endpoint neither issues nor
 stores sessions. Keep request bodies and internal responses out of logs.
+
+### Cross-platform friend requests
+
+Account events refresh the Switch friend list even when only the sender has a linked Switch. Block visibility changes trigger a silent list refresh. A list refresh does not guarantee a native notification.
