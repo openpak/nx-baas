@@ -523,7 +523,7 @@ func TestCoreSessionCarriesTheTitleBeingPlayed(t *testing.T) {
 	// before this fix must also reconcile to an empty core session title.
 	s.Store.Update(s.Store.User(u.ID), func(u *store.User) {
 		u.DevicePresence["dev-1"].AppID = "0100ec9010258000"
-		u.DevicePresence["dev-1"].ExpiresAt = now.Add(4 * time.Second).Unix() + int64(lease.Seconds())
+		u.DevicePresence["dev-1"].ExpiresAt = now.Add(4*time.Second).Unix() + int64(lease.Seconds())
 	})
 	s.presenceSvc().ReconcileOnce(now.Add(4*time.Second), lease)
 	if got := title(); got != "" {
@@ -825,5 +825,32 @@ func TestReservedIDs(t *testing.T) {
 	// A real title is never replaced by the platform's.
 	if got := presence.HomeAsOnline(store.Presence{State: "INACTIVE", Client: "harbor", AppID: "0100a5a020d5e000"}); got.AppID != "0100a5a020d5e000" {
 		t.Fatalf("a title was replaced: %+v", got)
+	}
+}
+
+// A login that carries no X-OpenPak-Client header (a real Switch console) must
+// preserve the device's previously recorded client ("switch") when recording a
+// fresh INACTIVE claim after a lease lapse so RenewDevicePresence(userID, "")
+// continues to renew the console's presence.
+func TestNoteClientPresencePreservesSwitchClientAcrossLapsedLogin(t *testing.T) {
+	s := &server{Core: &core.Core{Store: store.Load(t.TempDir() + "/baas.json")}}
+	u, _ := s.Store.NewUser()
+	s.presenceSvc().NoteClientPresence(u, "dev-switch", "switch", "", "ONLINE", "01001b300b9be000", "{}", "01001b300b9be000", 0)
+	// Simulate the lease lapsing and an hourly /1.0.0/login writing an INACTIVE claim without a client header.
+	s.Store.Update(s.Store.User(u.ID), func(u *store.User) {
+		u.DevicePresence["dev-switch"].ExpiresAt = time.Now().Unix() - 10
+	})
+	s.presenceSvc().NoteClientPresence(s.Store.User(u.ID), "dev-switch", "", "", "INACTIVE", "", "", "", -1)
+	got := s.Store.User(u.ID).DevicePresence["dev-switch"]
+	if got.Client != "switch" {
+		t.Fatalf("DevicePresence.Client = %q after clientless INACTIVE claim, want %q", got.Client, "switch")
+	}
+	// Renewal without device ID must still revive/extend this console's claim.
+	s.Store.Update(s.Store.User(u.ID), func(u *store.User) {
+		u.DevicePresence["dev-switch"].ExpiresAt = time.Now().Unix() - 5
+	})
+	s.presenceSvc().RenewDevicePresence(u.ID, "")
+	if exp := s.Store.User(u.ID).DevicePresence["dev-switch"].ExpiresAt; exp <= time.Now().Unix() {
+		t.Fatalf("RenewDevicePresence skipped Switch device after login: expiresAt=%d", exp)
 	}
 }

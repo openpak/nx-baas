@@ -388,6 +388,9 @@ func (s *Service) Handle(w http.ResponseWriter, r *http.Request, body []byte) {
 		if client == "" && s.Harbor != nil && di != "" && s.Harbor.EnrolledDauthID(di) {
 			client = "harbor"
 		}
+		if client == "" && strings.HasPrefix(r.UserAgent(), "libcurl (nn") {
+			client = "switch"
+		}
 		if !s.Presence.DeviceClaimLive(u, form.Get("id")) {
 			s.Presence.NoteClientPresence(u, form.Get("id"), client, clientOS, "INACTIVE", "", "", "", -1)
 		} else if client != "" {

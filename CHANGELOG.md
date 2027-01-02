@@ -13,6 +13,8 @@ of truth; this file is the readable summary.
 
 ## Unreleased
 
+- Preserve `DevicePresence.Client` (and infer `"switch"` for `libcurl (nn...` console logins) across lapsed `POST /1.0.0/login` `INACTIVE` claims in `internal/presence/presence.go` and `internal/baas/baas.go` (`openpak/prds#905`) so `RenewDevicePresence(userID, "")` continues to extend and revive real Switch console presence.
+
 - Use the two-argument Lhub sign-in bridge on the fallback membership page.
   Reuse the scoped lobby cookie for membership without renewing it on cookie-only requests.
   Replace the cookie when players switch and clear it after a rejected sign-in.

@@ -281,9 +281,18 @@ func (s *Service) NoteClientPresence(u *store.User, deviceID, client, clientOS, 
 			u.DevicePresence[deviceID] = &store.DevicePresence{DeviceID: deviceID, State: "OFFLINE",
 				UpdatedAt: now, LogoutAt: left, Client: prevClient, OS: prevOS}
 		} else {
+			prevClient, prevOS := client, clientOS
+			if prev != nil {
+				if prevClient == "" {
+					prevClient = prev.Client
+				}
+				if prevOS == "" && prevClient == prev.Client {
+					prevOS = prev.OS
+				}
+			}
 			e := &store.DevicePresence{DeviceID: deviceID, State: strings.ToUpper(state),
 				AppID: appID, AppField: appField, PresenceGroupID: groupID, ACDIndex: acdIndex,
-				UpdatedAt: now, ExpiresAt: now + lease, Client: client, OS: clientOS}
+				UpdatedAt: now, ExpiresAt: now + lease, Client: prevClient, OS: prevOS}
 			if e.State == "INACTIVE" {
 				// Back at HOME after a title closed: friends see this as
 				// offline from now, so "last online" is now. Without it they
